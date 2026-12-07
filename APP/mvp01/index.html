@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#202a23">
+  <title>同采 · 采集工作台 MVP</title>
+  <link rel="stylesheet" href="./app.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+<div class="workspace">
+  <aside class="intro" aria-label="原型说明">
+    <div class="identity"><span class="brand-mark" aria-hidden="true"></span>同采 <span class="version">MVP 01</span></div>
+    <h1>采集工作台</h1>
+    <p class="intro-lede">开发说明 · 选择页面，查看对应状态、触发条件和操作。</p>
+    <div class="journey" role="group" aria-label="切换原型页面与开发说明">
+      <button data-nav="task" aria-controls="spec-task">任务</button>
+      <button data-nav="data" aria-controls="spec-data">数据</button>
+      <button data-nav="device" aria-controls="spec-device">设备</button>
+    </div>
+    <div class="spec-body" tabindex="0" role="region" aria-label="页面状态说明">
+      <section id="spec-task" data-spec="task" aria-label="任务页状态">
+        <h2>任务页</h2>
+        <p class="spec-intro">顶部进度由 App 根据设备状态展示：识别设备后进入「开始采集」，设备上报开录后进入「采集与上传」，收到平台收齐回执后第三步打勾。首次教程、确认记录和「开始新的任务」由 App 管理；新一轮的实际开录仍以设备事件为准。</p>
+        <h3>01 连接设备</h3>
+        <dl class="spec-states">
+          <div><dt>未连接</dt><dd>显示「连接双目设备」，各检查项显示「待设备上报」。点连接，按机背 GILABS 编号选择设备。</dd></div>
+          <div><dt>健康检查</dt><dd>显示设备配置、存储卡剩余、网络、温度、电量、左右镜头。连接设备标题旁显示总状态「待连接」「就绪」或「未就绪」。存储已满、温度过高、镜头异常或配置未就绪时显示原因并阻止模拟开录。低电量提示接电，设备离线仍可录制。原型用模拟状态；正式版以设备上报的检查结果为准。</dd></div>
+          <div><dt>存储不足提醒</dt><dd>设备上报存储空间不足时，任务页短暂提示先处理待上传录像，约 5 秒后收起。本次打开原型期间，同一次空间不足不反复弹出。检查项保留异常标记，设备确认空间恢复后才允许开始新录制。</dd></div>
+          <div><dt>Wi-Fi 未就绪</dt><dd>设备未配网、设备离线、或手机与设备未连同一个 Wi-Fi 时显示红叉，入口为「去配网」。</dd></div>
+          <div><dt>Wi-Fi 就绪</dt><dd>设备在线且手机与设备连接同名 Wi-Fi 后显示绿色勾，入口切换为「设备详情」。</dd></div>
+        </dl>
+        <h3>02 开始采集</h3>
+        <dl class="spec-states">
+          <div><dt>首次必看／随时回看</dt><dd>首次采集需完成四步教程并确认，提前关闭不解锁开录。之后「查看教程」一直可用，回看不要求再次确认。原型在模拟开关处阻止首次未确认时开录；正式版如需限制机身 I 档，须由设备侧支持。</dd></div>
+          <div><dt>教程四步</dt><dd>起始动作要求 → 调整头戴设备 → 实时预览 → 开关与确认。开录后双手向前伸并完整入镜，保持 5 秒；缺少初始动作影响采集结算。</dd></div>
+          <div><dt>实时预览</dt><dd>点击「打开预览」后申请摄像头权限；授权后显示实时画面，多摄像头时可切换。拒绝或打开失败显示原因及重试入口。翻页或关闭时释放摄像头。</dd></div>
+          <div><dt>确认完成</dt><dd>首次完成最后一页的确认后，记录已确认并允许开录。后续回看可随时关闭。</dd></div>
+        </dl>
+        <h3>03 采集与上传</h3>
+        <dl class="spec-states">
+          <div><dt>未开始</dt><dd>等待设备拨到 I；任务页显示状态，开关操作发生在机身。</dd></div>
+          <div><dt>正在录制</dt><dd>设备开始录制后显示开始时间和累计录制时长。可离线录制，停录后再等待上传。</dd></div>
+          <div><dt>录制中断</dt><dd>设备重启时暂停累计时长，记录重启时间和「尚未恢复录制」。恢复后继续计时并记录恢复时间；停录前未恢复则显示「未恢复录制」。</dd></div>
+          <div><dt>录制结束</dt><dd>拨回 O 后生成录像记录，保留开始时间、有效录制时长、重启及恢复情况。停录时设备在线则自动上传，任务页显示「已发起上传」；离线则显示「设备未联网，待联网后上传」。上传结果在数据页查看。</dd></div>
+          <div><dt>录制时间与分段</dt><dd>停录后显示开始时间和结束时间。重启导致录制中断时，按时间轴显示每段的时间范围；未恢复录制时只显示中断前的一段。既有记录缺少结束时间时显示「未记录」。</dd></div>
+          <div><dt>开始新的任务</dt><dd>点「本次采集结束，开始新的任务」回到等待机身拨 I 的状态。沿用设备连接和教程确认，上一段录像保留在数据页并继续原有上传流程。</dd></div>
+        </dl>
+      </section>
+      <section id="spec-data" data-spec="data" aria-label="数据页状态" hidden>
+        <h2>数据页</h2>
+        <p class="spec-intro">录像按录制日期分组，由新到旧排列。列表逐条显示录制时间、时长和状态，历史录像保留。顶部按上传状态筛选，无匹配记录时显示空状态。</p>
+        <h3>设备直传状态由设备提供给 App</h3>
+        <dl class="spec-states">
+          <div><dt>逐条录像上报</dt><dd>每条状态带设备序列号、稳定的录像 ID、上传状态、状态更新时间或递增版本；等待或失败时附原因。设备提供当前及历史录像状态查询，App 首次连接、回前台和重连时按录像 ID 补齐。</dd></div>
+          <div><dt>成功以平台回执为准</dt><dd>设备发完后若仍待平台核对，App 继续显示「上传中」。平台持久收齐并确认后，设备把该录像的确认结果或回执编号同步给 App，App 才显示「上传完成」。</dd></div>
+          <div><dt>设备离线、状态不可读</dt><dd>保留 App 最后一条已确认的状态，重连后刷新。App 暂时连不上设备，不能据此判定某条录像上传失败。设备明确上报断网待传时才更新为「等待上传」。</dd></div>
+          <div><dt>手机手动上传</dt><dd>走手机上传路径。选择文件和发起上传由 App 管理，上传结果由平台返回。用同一条录像记录承接状态；恢复直传时应按录像 ID 与平台核对，避免重复登记。</dd></div>
+        </dl>
+        <h3>四种上传状态</h3>
+        <dl class="spec-states">
+          <div><dt>等待上传</dt><dd>停录时设备离线、设备上传中断网，或采集员选择等待设备自动重试。设备恢复联网后自动上传；已传部分保留。</dd></div>
+          <div><dt>上传中</dt><dd>设备开始直传，或用户从手机选中视频发起手动上传。设备发送完成后，平台核对期间仍显示「上传中」；详情说明正在核对。列表和详情均无进度条。</dd></div>
+          <div><dt>上传完成</dt><dd>平台核对并收齐文件后显示。设备发送结束本身不足以判定上传完成。</dd></div>
+          <div><dt>上传失败</dt><dd>设备传输报错时显示。详情提供两种处理方式，操作更新同一条录像记录。</dd></div>
+        </dl>
+        <h3>失败后的操作</h3>
+        <dl class="spec-states">
+          <div><dt>等待设备自动重试</dt><dd>设备负责重新排队和重试，在线时稍后重试，离线时等恢复联网。App 以设备反馈的队列状态为准；若需要 App 发出重试请求，设备应返回是否受理。</dd></div>
+          <div><dt>手动上传</dt><dd>调用系统视频选择器，从手机文件或相册选视频。取消选择保留失败状态，选到无效文件时提示重选。选中有效视频后显示「上传中」，由手机路径上传，不依赖采集设备联网。</dd></div>
+          <div><dt>录像详情</dt><dd>显示录像编号、设备编号、录制时间、时长、大小及当前上传状态。保持打开时会随状态更新。</dd></div>
+        </dl>
+      </section>
+      <section id="spec-device" data-spec="device" aria-label="设备页状态" hidden>
+        <h2>设备页</h2>
+        <h3>设备需要提供的数据与事件</h3>
+        <p class="spec-intro">以下是本 MVP 的接入要求。字段语义用于双方对齐，接口字段名、查询或订阅方式及现有固件支持情况需联调确认。</p>
+        <dl class="spec-states">
+          <div><dt>设备身份与健康</dt><dd>设备序列号（可与机背 GILABS 编号对应）、型号、固件版本、配置结果、SD 卡状态、总容量和剩余容量、设备温度、电量和供电情况、左右镜头状态、录制可用性及阻断原因。温度和电量告警阈值由设备侧确认。</dd></div>
+          <div><dt>设备网络与配网结果</dt><dd>当前设备 SSID、联网状态、配网是否成功及失败原因。手机自己的 Wi-Fi 由系统提供，App 核对两端网络并显示同网结果。</dd></div>
+          <div><dt>录制状态与异常事件</dt><dd>提供开录、停录、重启、录制恢复或异常中断事件。至少带设备序列号、录像 ID、事件类型、发生时间；停录时给出可存储的录像结果、实际录制时长和文件大小。重启后的恢复事件需能关联到原录像，供 App 区分恢复与未恢复。</dd></div>
+          <div><dt>录像与直传状态</dt><dd>逐条提供录制开始时间、有效时长、文件大小和上传状态。直传状态应能表达等待、传输中、失败及平台已收齐，也要区分设备已发完但仍待平台回执。</dd></div>
+          <div><dt>头戴设备实时画面</dt><dd>正式版由设备提供左目和右目的视频流及可用状态，App 负责显示和释放预览。原型目前仅接入浏览器可用的摄像头。</dd></div>
+        </dl>
+        <h3>连接与配网</h3>
+        <dl class="spec-states">
+          <div><dt>未连接</dt><dd>显示连接准备和「查找并连接设备」。按机背编号选择对应 GILABS 热点，识别后显示设备编号、存储卡剩余和固件版本。</dd></div>
+          <div><dt>未配置 Wi-Fi</dt><dd>停留在设备热点可离线采集。点「给设备配置 Wi-Fi」，选择或输入网络名称；有密码的网络输入密码，开放网络勾选「这个 Wi-Fi 没有密码」。</dd></div>
+          <div><dt>设备在线，手机未同网</dt><dd>先让设备加入目标 Wi-Fi，再引导手机加入同名网络。选「稍后加入」会保留后续入口；设备已经在线时可独立上传。</dd></div>
+          <div><dt>手机与设备同网</dt><dd>设备页显示两端网络及设备在线状态；顶部显示「设备已就绪」。更换 Wi-Fi 后重新核对手机与设备的网络。</dd></div>
+          <div><dt>设备离线</dt><dd>已配置的网络名称仍显示，标为离线。设备直传中的录像切到等待上传，恢复联网后自动继续；手机手动上传不受设备断网影响。</dd></div>
+          <div><dt>录制中</dt><dd>停用设备配网和模拟断网入口，停止录制后恢复。</dd></div>
+        </dl>
+        <h3>原型操作与接入边界</h3>
+        <p class="spec-intro">「机身开关模拟」可演示拨 I／O、设备重启、恢复录制，以及设备直传时报错。设备发现、配网结果、存储读数、录制事件和上传回执均为模拟。实时预览只使用浏览器可识别的摄像头；头戴双目设备的视频流、设备事件和平台回执需接入正式接口。</p>
+        <p class="spec-intro">设备页可切换低电量、温度过高、存储卡满、镜头异常、配置未就绪等模拟状态。设备搜寻超时和配网密码错误仍需根据正式接口返回处理。</p>
+      </section>
+    </div>
+    <p class="demo-label"><span></span> 本地交互演示 · 模拟采集与上传</p>
+    <button class="reset" data-action="reset">重置演示</button>
+  </aside>
+  <div class="phone">
+    <div class="statusbar" aria-hidden="true"><span>9:41</span><span class="status-icons"><i></i><i></i><i></i></span></div>
+    <main id="screen" tabindex="-1"></main>
+    <nav id="nav" class="bottom-nav" aria-label="主导航"></nav>
+    <div class="homebar" aria-hidden="true"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </div>
+</div>
+<dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+</body>
+</html>
