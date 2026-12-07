@@ -21,6 +21,10 @@ const sampleQcReceipts = {
   "R-1038": { qc_status: "passed", review_accepted_duration_ns: 46_000_000_000 },
   "R-1037": { qc_status: "rejected", review_accepted_duration_ns: 0, reviewed_at: 1796606400000 }
 };
+const unreviewedSample = {
+  id: "R-1039", task: taskId, status: "complete", duration: 50, size: 65,
+  progress: 100, date: 1796610000000, qcReceipt: { qc_status: "not_submitted" }
+};
 const deviceId = "GILABS-0724";
 const deviceModel = "stream Ego Lite 双目";
 const storageKey = "tongcai-collection-mvp-v2";
@@ -30,12 +34,14 @@ const timeFormat = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai",
 const screen = document.querySelector("#screen");
 const nav = document.querySelector("#nav");
 const sheet = document.querySelector("#sheet");
+const simulation = document.querySelector("#simulation-controls");
 
 function initialState() {
   return {
     device: { connected: false, wifi: "", phoneWifi: "", online: false },
     tutorialAcknowledged: false, recording: null, current: null,
     records: [
+      { ...unreviewedSample },
       { id: "R-1038", task: "TC-0241", status: "complete", duration: 58, size: 74, progress: 100, date: 1796606400000 },
       { id: "R-1037", task: "TC-0242", status: "complete", duration: 42, size: 57, progress: 100, date: 1796517600000 },
       { id: "R-1036", task: "TC-0241", status: "failed", duration: 36, size: 48, progress: 45, date: 1796514000000 }
@@ -53,6 +59,7 @@ let toastTimer;
 let storageNoticeShown = false;
 let previewStream;
 let previewRequest = 0;
+let simulationMarkup = "";
 
 function save() {
   try { localStorage.setItem(storageKey, JSON.stringify(state)); }
@@ -134,8 +141,7 @@ const healthScenarios = {
   lowBattery: { label: "低电量", key: "battery", detail: "12% · 电量低", level: "warn", reason: "电量较低，建议先接电源。" },
   hot: { label: "温度过高", key: "temperature", detail: "温度过高", level: "bad", reason: "温度过高，暂停使用，待设备降温后再采集。" },
   full: { label: "存储卡已满", key: "storage", level: "bad" },
-  camera: { label: "左目异常", key: "camera", detail: "左目异常", level: "bad", reason: "左目异常，检查镜头连接后再采集。" },
-  config: { label: "配置未就绪", key: "config", detail: "配置未就绪", level: "bad", reason: "设备配置尚未就绪，请检查设备配置。" }
+  camera: { label: "左目异常", key: "camera", detail: "左目异常", level: "bad", reason: "左目异常，检查镜头连接后再采集。" }
 };
 function deviceHealth() {
   return healthScenarios[state.device.health] || healthScenarios.normal;
@@ -156,7 +162,7 @@ function deviceModuleBody() {
   const health = deviceHealth();
   const netLabel = wifiOk ? "已联网 · 同网" : networkReady() ? "已联网 · 手机未同网" : state.device.wifi ? "离线 · 待联网上传" : "未配网 · 可离线录制";
   const checks = [
-    ["config", "设备配置", "已就绪"], ["storage", "存储卡（内存）", `剩余 ${deviceStorage().available}`],
+    ["storage", "存储卡（内存）", `剩余 ${deviceStorage().available}`],
     ["network", "网络", netLabel, wifiOk ? "ready" : "bad"], ["temperature", "温度", "正常 · 39°C"],
     ["battery", "电量", "82%"], ["camera", "双目镜头", "左右目正常"]
   ];
@@ -313,6 +319,21 @@ function deviceSimulation() {
     </div>
   </section>`;
 }
+function renderSimulation() {
+  const markup = state.device.connected
+    ? `<section class="card"><h3>网络模拟</h3><div class="actions">
+        ${state.device.wifi ? btn(networkReady() ? "模拟设备断网" : "模拟恢复联网", "toggle-network", "secondary", state.recording ? "disabled" : "") : '<p>配置设备 Wi-Fi 后可模拟断网。</p>'}
+      </div></section>${deviceSimulation()}`
+    : '<section class="card"><p>连接双目设备后，可在这里模拟网络和机身操作。</p></section>';
+  if (markup === simulationMarkup) return;
+  const focused = simulation.contains(document.activeElement) ? document.activeElement : null;
+  simulation.innerHTML = markup;
+  simulationMarkup = markup;
+  if (!focused) return;
+  const replacement = focused.id ? document.getElementById(focused.id)
+    : simulation.querySelector(`[data-action="${focused.dataset.action}"]`);
+  replacement?.focus({ preventScroll: true });
+}
 function renderDevice() {
   const { connected, wifi, phoneWifi } = state.device;
   const connectivity = connected ? "已识别" : "未连接";
@@ -332,10 +353,7 @@ function renderDevice() {
         ${busy ? '<p class="mini" style="margin-top:7px">录制结束后可重新配网。</p>' : ""}
       </section>
       ${connected ? `<section class="card"><h3>网络状态</h3><p>${sameWifi() ? "手机和设备已连接同一网络，设备可以直传。" : networkReady() ? "设备已联网。手机加入同名 Wi-Fi 后可在同网连接设备。" : "设备当前离线。设备联网后会继续上传队列中的录像。"}</p>
-        ${wifi ? `<div class="actions">${btn(networkReady() ? "模拟设备断网" : "模拟恢复联网", "toggle-network", "secondary", busy ? "disabled" : "")}</div>` : ""}
       </section>` : '<section class="card"><h3>连接准备</h3><ol class="detail-list"><li>给设备接电源。</li><li>查看机背 GILABS 编号并选择对应热点。</li><li>给设备配置 Wi-Fi，再让手机加入同一个网络。</li></ol></section>'}
-      ${connected ? deviceSimulation() : ""}
-      <button class="link-btn" data-action="reset">重置演示</button>
     </div>`;
 }
 
@@ -346,6 +364,7 @@ function render() {
   const action = oldFocus?.dataset.action;
   const item = oldFocus?.dataset.id;
   screen.innerHTML = renders[page]();
+  renderSimulation();
   if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
   else if (action) Array.from(screen.querySelectorAll("[data-action]"))
     .find(el => el.dataset.action === action && el.dataset.id === item)?.focus({ preventScroll: true });
@@ -811,6 +830,16 @@ for (const record of savedDrafts) {
   else record.status = "waiting";
 }
 if (savedDrafts.length) save();
+
+// Add the new demo record to existing browser sessions once.
+if (!state.records.some(record => record.id === unreviewedSample.id)) {
+  state.records.unshift({ ...unreviewedSample });
+  save();
+}
+if (state.device.health === "config") {
+  delete state.device.health;
+  save();
+}
 
 render();
 setInterval(tick, 850);

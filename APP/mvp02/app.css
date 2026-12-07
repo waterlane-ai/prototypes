@@ -211,3 +211,16 @@ dialog .device-option{margin-top:9px;width:100%;text-align:left}
 .appeal-options .btn{width:100%}
 .appeal-expired{color:#963e35}
 #appeal-form textarea{width:100%;resize:vertical;border:1px solid var(--edge);border-radius:8px;padding:8px;font:inherit;color:var(--ink);background:white}
+.simulation{align-self:start;min-width:0;padding:9px 0}
+.simulation h2{font-size:17px;margin-bottom:9px}
+#simulation-controls{display:grid;gap:8px}
+.simulation .reset{margin-top:4px}
+@media(min-width:1150px){
+  .workspace{grid-template-columns:minmax(335px,490px) 428px minmax(220px,255px);column-gap:clamp(24px,3vw,50px)}
+}
+@media(min-width:841px) and (max-width:1149px){
+  .simulation{grid-column:2}
+}
+@media(max-width:840px){
+  .simulation{padding:14px 16px 20px}
+}
