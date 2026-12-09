@@ -41,7 +41,17 @@ const collectorHierarchy = [
 const demoWifiNetworks = [
   { name: "Studio-5G", secure: true },
   { name: "Workshop-2.4G", secure: true },
-  { name: "Guest-WiFi", secure: false }
+  { name: "Guest-WiFi", secure: false },
+  { name: "Studio-2.4G", secure: true },
+  { name: "Workshop-IoT", secure: true },
+  { name: "North-Lab", secure: true },
+  { name: "Warehouse-A", secure: true },
+  { name: "Field-Guest", secure: false },
+  { name: "Meeting-2F", secure: true },
+  { name: "Service-5G", secure: true },
+  { name: "Loading-Area", secure: true },
+  { name: "Office-Guest", secure: false },
+  { name: "Operations-5G", secure: true }
 ];
 const storageKey = "tongcai-collection-mvp-v2";
 const stampFormat = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
@@ -497,6 +507,7 @@ function modal(title, content, recordId = "", mode = "sheet") {
   }
   sheet.classList.toggle("tutorial-sheet", mode === "tutorial");
   sheet.classList.toggle("dialog-alert", mode === "alert");
+  sheet.classList.toggle("wifi-sheet", mode === "wifi");
   sheet.dataset.record = recordId;
   sheet.innerHTML = `<header class="row dialog-header"><h2 id="sheet-title" tabindex="-1" autofocus>${title}</h2><button type="button" class="close" data-action="close" aria-label="关闭">×</button></header><div class="dialog-body">${content}</div>`;
   if (opening) {
@@ -550,7 +561,7 @@ function recordingSeconds(now = Date.now()) {
   return Math.max(0, Math.floor((now - recording.started - pausedMs) / 1000));
 }
 
-function setupSheet(step, title, content, complete = false) {
+function setupSheet(step, title, content, { complete = false, mode = "sheet" } = {}) {
   const labels = ["识别设备", "设备联网", "手机同网"];
   modal(title, `<ol class="setup-progress" aria-label="连接进度">
     ${labels.map((label, index) => {
@@ -559,7 +570,7 @@ function setupSheet(step, title, content, complete = false) {
       return `<li class="${done ? "done" : current ? "current" : ""}"${current ? ' aria-current="step"' : ""}>
         <span aria-hidden="true">${done ? "✓" : index + 1}</span>${label}</li>`;
     }).join("")}
-  </ol>${content}`);
+  </ol>${content}`, "", mode);
 }
 function setupProgress(step, title, detail, finish) {
   setupSheet(step, title, `<div class="setup-checking" role="status"><span aria-hidden="true"></span><p>${detail}</p></div>`);
@@ -600,21 +611,40 @@ function identifySelectedDevice() {
     else openWifi();
   });
 }
-function setupDeviceSummary() {
-  return `<div class="setup-summary row"><span><b>${deviceModel}</b><small>${deviceId}</small></span><span class="badge good">已识别</span></div>`;
-}
 function openWifi() {
   if (!state.device.connected || state.recording) return;
-  setupSheet(2, state.device.wifi ? "更换设备 Wi-Fi" : "让设备联网", `${setupDeviceSummary()}
-    <p>选择设备要连接的 Wi-Fi，录像就能在停录后自动上传。</p>
-    <div class="setup-options">${demoWifiNetworks.map((network, index) => `
-      <button class="setup-option" data-action="choose-setup-wifi" data-id="${index}">
-        <span><b>${network.name}</b><small>${network.secure ? "有密码" : "开放网络"}</small></span><span aria-hidden="true">›</span>
-      </button>`).join("")}
-      <button class="setup-option" data-action="choose-setup-wifi"><b>手动输入 Wi-Fi</b><span aria-hidden="true">›</span></button>
+  setupSheet(2, state.device.wifi ? "更换设备 Wi-Fi" : "让设备联网", `<div class="wifi-picker">
+    <div class="wifi-picker-header">
+      <div class="setup-summary row"><span><small>设备编号</small><b class="wifi-device-id">${deviceId}</b></span>
+        ${btn("重新扫描", "rescan-wifi", "secondary")}
+      </div>
+      <p id="wifi-scan-status" role="status">附近 Wi-Fi · ${demoWifiNetworks.length} 个演示网络</p>
     </div>
-    ${!networkReady() ? '<button class="link-btn" data-action="continue-offline">先离线采集</button>' : ""}
-    <p class="setup-demo">这里使用演示网络。</p>`);
+    <div class="wifi-network-list setup-options" role="region" aria-label="附近的 Wi-Fi 网络" tabindex="0">
+      ${demoWifiNetworks.map((network, index) => `<button type="button" class="setup-option" data-action="choose-setup-wifi" data-id="${index}">
+        <span><b>${escapeText(network.name)}</b><small>${network.secure ? "有密码" : "开放网络"}</small></span><span aria-hidden="true">›</span>
+      </button>`).join("")}
+    </div>
+    <div class="wifi-picker-footer">
+      ${!networkReady() ? '<button type="button" class="link-btn" data-action="continue-offline">先离线采集</button>' : ""}
+      ${btn("手动输入 Wi-Fi", "choose-setup-wifi")}
+    </div>
+  </div>`, { mode: "wifi" });
+}
+function rescanWifi(button) {
+  const list = sheet.querySelector(".wifi-network-list");
+  const status = sheet.querySelector("#wifi-scan-status");
+  if (!list || button.getAttribute("aria-disabled") === "true") return;
+  button.setAttribute("aria-disabled", "true");
+  list.setAttribute("aria-busy", "true");
+  status.textContent = "正在重新扫描附近 Wi-Fi…";
+  setTimeout(() => {
+    if (!sheet.open || !list.isConnected) return;
+    list.scrollTop = 0;
+    list.removeAttribute("aria-busy");
+    button.removeAttribute("aria-disabled");
+    status.textContent = `扫描完成，找到 ${demoWifiNetworks.length} 个演示网络`;
+  }, 500);
 }
 function openWifiForm(network) {
   if (!state.device.connected || state.recording) return;
@@ -917,7 +947,7 @@ function showSetupComplete() {
       <div><dt>设备 Wi-Fi</dt><dd>${wifi} · 在线</dd></div>
       <div><dt>手机 Wi-Fi</dt><dd>${wifi} · 同网</dd></div>
     </dl>
-    <div class="actions">${btn("完成", "close")}</div>`, true);
+    <div class="actions">${btn("完成", "close")}</div>`, { complete: true });
 }
 
 document.addEventListener("click", event => {
@@ -932,6 +962,7 @@ document.addEventListener("click", event => {
     case "setup-device-help": showDiscoveryHelp(); return;
     case "confirm-device": identifySelectedDevice(); return;
     case "wifi-setup": openWifi(); return;
+    case "rescan-wifi": rescanWifi(button); return;
     case "choose-setup-wifi": openWifiForm(id == null ? null : demoWifiNetworks[Number(id)]); return;
     case "continue-offline":
       closeModal();
