@@ -176,6 +176,42 @@ h1,h2,h3,p{margin:0}
 .filter{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
 .filter button{font-size:11px;min-height:33px;padding:5px 8px;background:#fff;border:1px solid var(--edge);border-radius:8px}
 .filter button[aria-pressed=true]{background:var(--lavender);border-color:var(--accent-edge);color:var(--accent-ink);font-weight:750}
+.record-list{display:grid;align-content:start;gap:13px;min-width:0}
+@supports (block-size:1cqh){
+  #screen:has(.records-page){container-type:size}
+  .records-page .record-list:has(.record){min-block-size:100cqh}
+}
+.record-toolbar{
+  --record-context-height:48px;
+  position:sticky;
+  inset-block-start:0;
+  z-index:1;
+  margin-inline:-16px;
+  padding:10px 16px;
+  background:var(--canvas);
+}
+.record-toolbar.is-stuck{inset-block-start:var(--record-context-height);box-shadow:0 1px var(--edge)}
+.record-toolbar .section-head h3{font-size:16px}
+.record-toolbar .section-head>span{font-size:12px;white-space:nowrap}
+.record-sticky-summary{
+  position:absolute;
+  inset-inline:0;
+  inset-block-end:100%;
+  display:none;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  block-size:var(--record-context-height);
+  padding-inline:16px;
+  border-block-end:1px solid var(--edge);
+  background:var(--canvas);
+  font-size:14px;
+  line-height:1.35;
+}
+.record-toolbar.is-stuck .record-sticky-summary{display:flex}
+.record-sticky-summary strong,.record-sticky-summary span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.record-sticky-summary strong{flex:1;font-size:16px}
+.record-sticky-summary span{max-inline-size:48%;text-align:end}
 .records{display:grid;gap:7px}
 .record{width:100%;text-align:left;display:block;padding:10px}
 .record:hover{border-color:var(--accent-edge)}

@@ -184,6 +184,42 @@ h1,h2,h3,p{margin:0}
 .filter{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
 .filter button{font-size:11px;min-height:33px;padding:5px 8px;background:#fff;border:1px solid var(--edge);border-radius:8px}
 .filter button[aria-pressed=true]{background:var(--lavender);border-color:var(--accent-edge);color:var(--accent-ink);font-weight:750}
+.record-list{display:grid;align-content:start;gap:13px;min-width:0}
+@supports (block-size:1cqh){
+  #screen:has(.records-page){container-type:size}
+  .records-page .record-list:has(.record){min-block-size:100cqh}
+}
+.record-toolbar{
+  --record-context-height:48px;
+  position:sticky;
+  inset-block-start:0;
+  z-index:1;
+  margin-inline:-16px;
+  padding:10px 16px;
+  background:var(--canvas);
+}
+.record-toolbar.is-stuck{inset-block-start:var(--record-context-height);box-shadow:0 1px var(--edge)}
+.record-toolbar .section-head h3{font-size:16px}
+.record-toolbar .section-head>span{font-size:12px;white-space:nowrap}
+.record-sticky-summary{
+  position:absolute;
+  inset-inline:0;
+  inset-block-end:100%;
+  display:none;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  block-size:var(--record-context-height);
+  padding-inline:16px;
+  border-block-end:1px solid var(--edge);
+  background:var(--canvas);
+  font-size:14px;
+  line-height:1.35;
+}
+.record-toolbar.is-stuck .record-sticky-summary{display:flex}
+.record-sticky-summary strong,.record-sticky-summary span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.record-sticky-summary strong{flex:1;font-size:16px}
+.record-sticky-summary span{max-inline-size:48%;text-align:end}
 .records{display:grid;gap:7px}
 .record{width:100%;text-align:left;display:block;padding:10px}
 .record:hover{border-color:var(--accent-edge)}
@@ -433,7 +469,7 @@ dialog .device-option{margin-top:9px;width:100%;text-align:left}
       </section>
       <section id="spec-data" data-spec="data" aria-label="记录页状态" hidden>
         <h2>记录页</h2>
-        <p class="spec-intro">录像按录制日期分组。详情显示录制时间、上传状态和质检结果，录制中断时补充分段。</p>
+        <p class="spec-intro">录像按日期分组。滚过任务汇总后，任务名、采集员、段数和筛选吸顶。详情显示录制时间、上传状态、质检结果及中断分段。</p>
         <dl class="spec-states">
           <div><dt>任务汇总</dt><dd>显示采集员归属和任务录像数量、录制时长、已确认有效时长。时长上限以任务配置为准。筛选只影响列表。</dd></div>
           <div><dt>上传与同步</dt><dd>平台确认收齐后显示上传完成。读不到新状态时保留上次状态和时间，无缓存时显示「状态待同步」。</dd></div>
@@ -510,10 +546,11 @@ const unreviewedSample = {
 const deviceId = "GILABS-0724";
 const deviceModel = "stream Ego Lite 双目";
 const switchPhoto = `<img class="device-switch-photo" src="${embeddedAssets["assets/device-switch.jpg"]}" width="780" height="573" alt="双目设备右侧的实体开关，上方是 O 档，下方是 I 档">`;
+const collectorName = "采集员 007";
 const collectorHierarchy = [
   ["区域经理", "华东区经理"],
   ["子账号", "华东采集组 01"],
-  ["采集员", "采集员 007"]
+  ["采集员", collectorName]
 ];
 const demoWifiNetworks = [
   { name: "Studio-5G", secure: true },
@@ -832,7 +869,7 @@ function renderData() {
     if (!days.has(date)) days.set(date, []);
     days.get(date).push(record);
   }
-  return `<div class="content">
+  return `<div class="content records-page">
       <section class="card collector-card" aria-labelledby="collector-title">
         <h3 id="collector-title">采集员信息</h3>
         <dl class="collector-hierarchy">
@@ -850,18 +887,21 @@ function renderData() {
           <div><dt>已确认有效时长</dt><dd>${confirmedCount || !taskRecords.length ? duration(Math.floor(effectiveNs / 1e9)) : "待确认"}</dd></div>
         </dl>
       </section>
-      <section>
-        <div class="section-head"><h3>录像记录</h3><span>${records.length} 段</span></div>
-        <div class="filter" role="group" aria-label="上传状态">${filters.map(([id, label]) => `<button data-action="filter" data-id="${id}" aria-pressed="${statusFilter === id}">${label}</button>`).join("")}</div>
-      </section>
-      ${days.size ? Array.from(days, ([date, items]) => `<section class="data-day" aria-label="${date}">
-        <h3>${date}</h3><div class="records">
-          ${items.map(record => `<button class="card record" data-action="record-details" data-id="${record.id}">
-            <div class="row"><span class="record-symbol">${icon("video")}</span><div class="record-title"><h3>${timeFormat.format(record.date)}</h3><small>录制时长 ${duration(record.duration)}</small><small>有效时长 ${recordQc(record).effective}</small></div>
-              <div class="record-badges">${uploadBadge(record)}${qcBadge(recordQc(record))}</div></div>
-          </button>`).join("")}
+      <section class="record-list" aria-labelledby="record-list-title">
+        <div class="record-toolbar">
+          <div class="record-sticky-summary"><strong>${activeTask.name}</strong><span>${collectorName}</span></div>
+          <div class="section-head"><h3 id="record-list-title">录像记录</h3><span>${records.length} 段</span></div>
+          <div class="filter" role="group" aria-label="上传状态">${filters.map(([id, label]) => `<button data-action="filter" data-id="${id}" aria-pressed="${statusFilter === id}">${label}</button>`).join("")}</div>
         </div>
-      </section>`).join("") : '<div class="card"><p>当前筛选下没有录像。</p></div>'}
+        ${days.size ? Array.from(days, ([date, items]) => `<section class="data-day" aria-label="${date}">
+          <h3>${date}</h3><div class="records">
+            ${items.map(record => `<button class="card record" data-action="record-details" data-id="${record.id}">
+              <div class="row"><span class="record-symbol">${icon("video")}</span><div class="record-title"><h3>${timeFormat.format(record.date)}</h3><small>录制时长 ${duration(record.duration)}</small><small>有效时长 ${recordQc(record).effective}</small></div>
+                <div class="record-badges">${uploadBadge(record)}${qcBadge(recordQc(record))}</div></div>
+            </button>`).join("")}
+          </div>
+        </section>`).join("") : '<div class="card"><p>当前筛选下没有录像。</p></div>'}
+      </section>
     </div>`;
 }
 function deviceSimulation() {
@@ -937,6 +977,16 @@ function renderDevice() {
 }
 
 const renders = { task: renderTask, data: renderData, device: renderDevice };
+function syncRecordToolbar() {
+  if (page !== "data") return;
+  const list = screen.querySelector(".record-list");
+  const toolbar = list.querySelector(".record-toolbar");
+  const stuck = list.getBoundingClientRect().top <= screen.getBoundingClientRect().top;
+  toolbar.classList.toggle("is-stuck", stuck);
+}
+screen.addEventListener("scroll", syncRecordToolbar, { passive: true });
+window.addEventListener("resize", syncRecordToolbar);
+
 function render() {
   const oldFocus = screen.contains(document.activeElement) ? document.activeElement : null;
   const focusId = oldFocus?.id;
@@ -961,11 +1011,12 @@ function render() {
     });
     document.querySelector(".spec-body").scrollTop = 0;
   }
+  syncRecordToolbar();
 }
 function navigate(to) {
   page = to;
-  render();
   screen.scrollTop = 0;
+  render();
   screen.focus({ preventScroll: true });
 }
 function toast(message) {

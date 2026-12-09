@@ -33,10 +33,11 @@ const unreviewedSample = {
 const deviceId = "GILABS-0724";
 const deviceModel = "stream Ego Lite 双目";
 const switchPhoto = `<img class="device-switch-photo" src="./assets/device-switch.jpg" width="780" height="573" alt="双目设备右侧的实体开关，上方是 O 档，下方是 I 档">`;
+const collectorName = "采集员 007";
 const collectorHierarchy = [
   ["区域经理", "华东区经理"],
   ["子账号", "华东采集组 01"],
-  ["采集员", "采集员 007"]
+  ["采集员", collectorName]
 ];
 const demoWifiNetworks = [
   { name: "Studio-5G", secure: true },
@@ -355,7 +356,7 @@ function renderData() {
     if (!days.has(date)) days.set(date, []);
     days.get(date).push(record);
   }
-  return `<div class="content">
+  return `<div class="content records-page">
       <section class="card collector-card" aria-labelledby="collector-title">
         <h3 id="collector-title">采集员信息</h3>
         <dl class="collector-hierarchy">
@@ -373,18 +374,21 @@ function renderData() {
           <div><dt>已确认有效时长</dt><dd>${confirmedCount || !taskRecords.length ? duration(Math.floor(effectiveNs / 1e9)) : "待确认"}</dd></div>
         </dl>
       </section>
-      <section>
-        <div class="section-head"><h3>录像记录</h3><span>${records.length} 段</span></div>
-        <div class="filter" role="group" aria-label="上传状态">${filters.map(([id, label]) => `<button data-action="filter" data-id="${id}" aria-pressed="${statusFilter === id}">${label}</button>`).join("")}</div>
-      </section>
-      ${days.size ? Array.from(days, ([date, items]) => `<section class="data-day" aria-label="${date}">
-        <h3>${date}</h3><div class="records">
-          ${items.map(record => `<button class="card record" data-action="record-details" data-id="${record.id}">
-            <div class="row"><span class="record-symbol">${icon("video")}</span><div class="record-title"><h3>${timeFormat.format(record.date)}</h3><small>录制时长 ${duration(record.duration)}</small><small>有效时长 ${recordQc(record).effective}</small></div>
-              <div class="record-badges">${uploadBadge(record)}${qcBadge(recordQc(record))}</div></div>
-          </button>`).join("")}
+      <section class="record-list" aria-labelledby="record-list-title">
+        <div class="record-toolbar">
+          <div class="record-sticky-summary"><strong>${activeTask.name}</strong><span>${collectorName}</span></div>
+          <div class="section-head"><h3 id="record-list-title">录像记录</h3><span>${records.length} 段</span></div>
+          <div class="filter" role="group" aria-label="上传状态">${filters.map(([id, label]) => `<button data-action="filter" data-id="${id}" aria-pressed="${statusFilter === id}">${label}</button>`).join("")}</div>
         </div>
-      </section>`).join("") : '<div class="card"><p>当前筛选下没有录像。</p></div>'}
+        ${days.size ? Array.from(days, ([date, items]) => `<section class="data-day" aria-label="${date}">
+          <h3>${date}</h3><div class="records">
+            ${items.map(record => `<button class="card record" data-action="record-details" data-id="${record.id}">
+              <div class="row"><span class="record-symbol">${icon("video")}</span><div class="record-title"><h3>${timeFormat.format(record.date)}</h3><small>录制时长 ${duration(record.duration)}</small><small>有效时长 ${recordQc(record).effective}</small></div>
+                <div class="record-badges">${uploadBadge(record)}${qcBadge(recordQc(record))}</div></div>
+            </button>`).join("")}
+          </div>
+        </section>`).join("") : '<div class="card"><p>当前筛选下没有录像。</p></div>'}
+      </section>
     </div>`;
 }
 function deviceSimulation() {
@@ -460,6 +464,16 @@ function renderDevice() {
 }
 
 const renders = { task: renderTask, data: renderData, device: renderDevice };
+function syncRecordToolbar() {
+  if (page !== "data") return;
+  const list = screen.querySelector(".record-list");
+  const toolbar = list.querySelector(".record-toolbar");
+  const stuck = list.getBoundingClientRect().top <= screen.getBoundingClientRect().top;
+  toolbar.classList.toggle("is-stuck", stuck);
+}
+screen.addEventListener("scroll", syncRecordToolbar, { passive: true });
+window.addEventListener("resize", syncRecordToolbar);
+
 function render() {
   const oldFocus = screen.contains(document.activeElement) ? document.activeElement : null;
   const focusId = oldFocus?.id;
@@ -484,11 +498,12 @@ function render() {
     });
     document.querySelector(".spec-body").scrollTop = 0;
   }
+  syncRecordToolbar();
 }
 function navigate(to) {
   page = to;
-  render();
   screen.scrollTop = 0;
+  render();
   screen.focus({ preventScroll: true });
 }
 function toast(message) {
