@@ -62,6 +62,8 @@ h1,h2,h3,p{margin:0}
   --phone-home-height:20px;
   --phone-safe-left:0px;
   --phone-safe-right:0px;
+  --phone-nav-height:58px;
+  --phone-nav-gap:8px;
   position:relative;
   isolation:isolate;
   display:flex;
@@ -105,11 +107,15 @@ h1,h2,h3,p{margin:0}
 .status-icons i:nth-child(2)::after{width:3px;height:3px;bottom:0;background:currentColor}
 .status-icons i:nth-child(3){position:relative;width:16px;height:9px;border:1px solid currentColor;border-radius:2px;background:currentColor;background-clip:content-box;padding:1px}
 .status-icons i:nth-child(3)::after{content:"";position:absolute;left:100%;top:2px;width:2px;height:3px;border-radius:0 1px 1px 0;background:currentColor}
-#screen{overflow:auto;min-height:0;flex:1;scrollbar-width:thin;scrollbar-color:var(--scrollbar) transparent}
+#screen{
+  overflow:auto;min-height:0;flex:1;isolation:isolate;scrollbar-width:thin;scrollbar-color:var(--scrollbar) transparent;
+  scroll-padding-block-end:calc(var(--phone-nav-height) + var(--phone-nav-gap) + 8px);
+}
 #screen:focus{outline:none}
 .badge{border:0;display:inline-flex;align-items:center;justify-content:center;gap:5px;border-radius:30px;padding:5px 9px;font-size:10px;font-weight:700;white-space:nowrap}
 .dot{width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block;flex:none}
 .content{padding:15px 16px 20px;display:grid;gap:13px}
+#screen>.content{padding-block-end:calc(20px + var(--phone-nav-height) + var(--phone-nav-gap))}
 .card{border:1px solid var(--edge);border-radius:16px;background:var(--paper);padding:13px;min-width:0}
 .card h3,.section-head h3{font-size:14px;line-height:1.4}
 .card p{font-size:12px;line-height:1.55;color:var(--muted)}
@@ -172,43 +178,62 @@ h1,h2,h3,p{margin:0}
 .secondary{background:#fff;border-color:var(--edge);color:var(--accent)}
 .secondary:hover{background:var(--surface);color:var(--accent-ink)}
 .mini{font-size:11px;color:var(--muted);line-height:1.45}
-.bottom-nav{display:grid;grid-template-columns:repeat(3,1fr);padding:5px 15px 3px;background:#fff;border-top:1px solid var(--edge);flex:none}
-.bottom-nav button{display:flex;align-items:center;justify-content:center;gap:3px;flex-direction:column;border:0;background:none;font-size:11px;font-weight:700;color:var(--muted);padding:3px 0;min-height:46px}
+.bottom-nav{
+  position:absolute;z-index:2;
+  inset-inline:calc(var(--phone-safe-left) + 12px) calc(var(--phone-safe-right) + 12px);
+  inset-block-end:calc(var(--phone-home-height) + var(--phone-nav-gap));
+  block-size:var(--phone-nav-height);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px 10px;
+  border:1px solid rgb(212 195 241 / 72%);border-radius:22px;background:rgb(252 252 252 / 94%);
+  box-shadow:0 6px 18px rgb(33 20 56 / 14%);
+}
+@supports ((backdrop-filter:blur(8px)) or (-webkit-backdrop-filter:blur(8px))){
+  .bottom-nav{
+    background:rgb(252 252 252 / 82%);
+    -webkit-backdrop-filter:blur(8px) saturate(115%);
+    backdrop-filter:blur(8px) saturate(115%);
+  }
+}
+.bottom-nav button{display:flex;align-items:center;justify-content:center;gap:3px;flex-direction:column;border:0;border-radius:14px;background:none;font-size:11px;font-weight:700;color:var(--muted);padding:3px 0;min-height:46px}
+.bottom-nav button:focus-visible{outline-offset:-3px}
 .nav-icon-slot{display:grid;place-items:center;width:42px;height:26px;border-radius:8px}
 .nav-icon{display:block;width:21px;height:21px}
-.bottom-nav button[aria-current=page]{color:var(--accent)}
-.bottom-nav button[aria-current=page] .nav-icon-slot{--nav-icon-background:var(--lavender);background:var(--nav-icon-background)}
+.bottom-nav button[aria-current=page]{color:var(--accent-ink)}
+.bottom-nav button[aria-current=page] .nav-icon-slot{--nav-icon-background:var(--lavender);background:var(--nav-icon-background);color:var(--accent)}
 .icon{width:16px;height:16px;display:inline-block;object-fit:contain;vertical-align:middle}
 .homebar{position:relative;z-index:4;pointer-events:none;height:var(--phone-home-height);background:var(--paper);display:grid;place-items:center;flex:none}
 .homebar::after{content:"";width:100px;height:4px;border-radius:999px;background:var(--frame)}
-.filter{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
-.filter button{font-size:11px;min-height:33px;padding:5px 8px;background:#fff;border:1px solid var(--edge);border-radius:8px}
+.filter{display:flex;gap:5px;flex-wrap:nowrap;margin-top:7px;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;scrollbar-color:var(--scrollbar) transparent}
+.filter button{flex:none;white-space:nowrap;font-size:11px;min-height:33px;padding:5px 4px;background:#fff;border:1px solid var(--edge);border-radius:8px}
+.filter button:focus-visible{outline-offset:-3px}
 .filter button[aria-pressed=true]{background:var(--lavender);border-color:var(--accent-edge);color:var(--accent-ink);font-weight:750}
+.record-task-area{--record-context-height:60px;min-width:0}
+.record-summary-anchor{position:sticky;inset-block-start:0;z-index:2;block-size:0;margin-inline:-16px}
 .record-list{display:grid;align-content:start;gap:13px;min-width:0}
+.record-task-area>.record-list{margin-block-start:13px}
 @supports (block-size:1cqh){
   #screen:has(.records-page){container-type:size}
   .records-page .record-list:has(.record){min-block-size:100cqh}
 }
 .record-toolbar{
-  --record-context-height:48px;
   position:sticky;
   inset-block-start:0;
+  min-width:0;
   z-index:1;
   margin-inline:-16px;
   padding:10px 16px;
   background:var(--canvas);
 }
-.record-toolbar.is-stuck{inset-block-start:var(--record-context-height);box-shadow:0 1px var(--edge)}
+.record-task-area.is-stuck .record-toolbar{inset-block-start:var(--record-context-height);box-shadow:0 1px var(--edge)}
 .record-toolbar .section-head h3{font-size:16px}
 .record-toolbar .section-head>span{font-size:12px;white-space:nowrap}
 .record-sticky-summary{
   position:absolute;
   inset-inline:0;
-  inset-block-end:100%;
+  inset-block-start:0;
   display:none;
-  align-items:center;
-  justify-content:space-between;
-  gap:12px;
+  flex-direction:column;
+  justify-content:center;
+  gap:4px;
   block-size:var(--record-context-height);
   padding-inline:16px;
   border-block-end:1px solid var(--edge);
@@ -216,10 +241,17 @@ h1,h2,h3,p{margin:0}
   font-size:14px;
   line-height:1.35;
 }
-.record-toolbar.is-stuck .record-sticky-summary{display:flex}
-.record-sticky-summary strong,.record-sticky-summary span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.record-sticky-summary strong{flex:1;font-size:16px}
-.record-sticky-summary span{max-inline-size:48%;text-align:end}
+.record-task-area.is-stuck .record-sticky-summary{display:flex}
+.record-sticky-main{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.record-sticky-main strong,.record-sticky-summary span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.record-sticky-main strong{flex:1;font-size:16px}
+.record-sticky-main span{max-inline-size:48%;text-align:end}
+.record-sticky-meta{display:flex;gap:2px 9px;font-size:10px;color:var(--muted)}
+.record-sticky-meta span{max-inline-size:100%}
+@container (max-width:315px){
+  .record-task-area{--record-context-height:72px}
+  .record-sticky-meta{flex-wrap:wrap}
+}
 .records{display:grid;gap:7px}
 .record{width:100%;text-align:left;display:block;padding:10px}
 .record:hover{border-color:var(--accent-edge)}
@@ -245,7 +277,12 @@ h1,h2,h3,p{margin:0}
 .device-wifi > span:first-child{min-width:0}
 .device-info .device-wifi-hint{grid-column:1/-1;text-align:start;color:var(--muted);font-size:11px;line-height:1.45}
 .detail-list{font-size:12px;color:var(--muted);padding-left:18px;line-height:1.65;margin:6px 0}
-#toast{position:absolute;z-index:2;left:15px;right:15px;bottom:66px;background:var(--ink);color:white;border-radius:9px;padding:9px 12px;pointer-events:none;font-size:12px;opacity:0;transition:opacity .2s}
+#toast{
+  position:absolute;z-index:2;
+  inset-inline:calc(var(--phone-safe-left) + 15px) calc(var(--phone-safe-right) + 15px);
+  inset-block-end:calc(var(--phone-home-height) + var(--phone-nav-gap) + var(--phone-nav-height) + 8px);
+  background:var(--ink);color:white;border-radius:9px;padding:9px 12px;pointer-events:none;font-size:12px;opacity:0;transition:opacity .2s;
+}
 #toast.show{opacity:1}
 .phone-overlay{
   position:absolute;inset:0;z-index:3;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);align-items:end;
@@ -469,9 +506,9 @@ dialog .device-option{margin-top:9px;width:100%;text-align:left}
       </section>
       <section id="spec-data" data-spec="data" aria-label="记录页状态" hidden>
         <h2>记录页</h2>
-        <p class="spec-intro">录像按日期分组。滚过任务汇总后，任务名、采集员、段数和筛选吸顶。详情显示录制时间、上传状态、质检结果及中断分段。</p>
+        <p class="spec-intro">录像按日期分组。任务汇总卡到顶时，任务名、采集员和下方的任务 ID、区域经理、子账号一起吸顶。段数和筛选随后固定在下方。详情显示录制时间、上传状态、质检结果及中断分段。</p>
         <dl class="spec-states">
-          <div><dt>任务汇总</dt><dd>显示采集员归属和任务录像数量、录制时长、已确认有效时长。时长上限以任务配置为准。筛选只影响列表。</dd></div>
+          <div><dt>任务汇总</dt><dd>显示采集员归属和任务录像数量、录制时长、已确认有效时长。时长上限以任务配置为准。筛选只影响列表，标签单行排列，窄屏可横滑。</dd></div>
           <div><dt>上传与同步</dt><dd>平台确认收齐后显示上传完成。读不到新状态时保留上次状态和时间，无缓存时显示「状态待同步」。</dd></div>
           <div><dt>上传失败</dt><dd>支持等待设备自动重试或由手机手动上传。两种路径沿用同一个录像 ID。</dd></div>
           <div><dt>质检与申诉</dt><dd>质检结论和有效时长读取平台回执，缺少时长数据则显示「待确认」。质检不通过时可在截止前申诉。</dd></div>
@@ -546,11 +583,11 @@ const unreviewedSample = {
 const deviceId = "GILABS-0724";
 const deviceModel = "stream Ego Lite 双目";
 const switchPhoto = `<img class="device-switch-photo" src="${embeddedAssets["assets/device-switch.jpg"]}" width="780" height="573" alt="双目设备右侧的实体开关，上方是 O 档，下方是 I 档">`;
-const collectorName = "采集员 007";
+const collectorAccount = { name: "采集员 007", regionalManager: "华东区经理", subaccount: "华东采集组 01" };
 const collectorHierarchy = [
-  ["区域经理", "华东区经理"],
-  ["子账号", "华东采集组 01"],
-  ["采集员", collectorName]
+  ["区域经理", collectorAccount.regionalManager],
+  ["子账号", collectorAccount.subaccount],
+  ["采集员", collectorAccount.name]
 ];
 const demoWifiNetworks = [
   { name: "Studio-5G", secure: true },
@@ -876,32 +913,43 @@ function renderData() {
           ${collectorHierarchy.map(([role, account]) => `<div><dt>${role}</dt><dd>${account}</dd></div>`).join("")}
         </dl>
       </section>
-      <section class="card task-overview" aria-labelledby="linked-task-title">
-        <div class="task-overview-heading">
-          <div><h3 id="linked-task-title">${activeTask.name}</h3><p>任务 ID ${activeTask.id}</p></div>
-          <div class="task-effective-limit"><span>有效时长上限</span><strong>${activeTask.effectiveLimitMinutes} 分钟</strong></div>
-        </div>
-        <dl class="recording-totals" aria-label="任务录像汇总">
-          <div><dt>录制视频</dt><dd>${taskRecords.length} <small>段</small></dd></div>
-          <div><dt>总录制时长</dt><dd>${duration(recordedSeconds)}</dd></div>
-          <div><dt>已确认有效时长</dt><dd>${confirmedCount || !taskRecords.length ? duration(Math.floor(effectiveNs / 1e9)) : "待确认"}</dd></div>
-        </dl>
-      </section>
-      <section class="record-list" aria-labelledby="record-list-title">
-        <div class="record-toolbar">
-          <div class="record-sticky-summary"><strong>${activeTask.name}</strong><span>${collectorName}</span></div>
-          <div class="section-head"><h3 id="record-list-title">录像记录</h3><span>${records.length} 段</span></div>
-          <div class="filter" role="group" aria-label="上传状态">${filters.map(([id, label]) => `<button data-action="filter" data-id="${id}" aria-pressed="${statusFilter === id}">${label}</button>`).join("")}</div>
-        </div>
-        ${days.size ? Array.from(days, ([date, items]) => `<section class="data-day" aria-label="${date}">
-          <h3>${date}</h3><div class="records">
-            ${items.map(record => `<button class="card record" data-action="record-details" data-id="${record.id}">
-              <div class="row"><span class="record-symbol">${icon("video")}</span><div class="record-title"><h3>${timeFormat.format(record.date)}</h3><small>录制时长 ${duration(record.duration)}</small><small>有效时长 ${recordQc(record).effective}</small></div>
-                <div class="record-badges">${uploadBadge(record)}${qcBadge(recordQc(record))}</div></div>
-            </button>`).join("")}
+      <div class="record-task-area">
+        <div class="record-summary-anchor">
+          <div class="record-sticky-summary">
+            <div class="record-sticky-main"><strong>${activeTask.name}</strong><span>${collectorAccount.name}</span></div>
+            <div class="record-sticky-meta">
+              <span>任务 ID ${activeTask.id}</span>
+              <span>区域经理 ${collectorAccount.regionalManager}</span>
+              <span>子账号 ${collectorAccount.subaccount}</span>
+            </div>
           </div>
-        </section>`).join("") : '<div class="card"><p>当前筛选下没有录像。</p></div>'}
-      </section>
+        </div>
+        <section class="card task-overview" aria-labelledby="linked-task-title">
+          <div class="task-overview-heading">
+            <div><h3 id="linked-task-title">${activeTask.name}</h3><p>任务 ID ${activeTask.id}</p></div>
+            <div class="task-effective-limit"><span>有效时长上限</span><strong>${activeTask.effectiveLimitMinutes} 分钟</strong></div>
+          </div>
+          <dl class="recording-totals" aria-label="任务录像汇总">
+            <div><dt>录制视频</dt><dd>${taskRecords.length} <small>段</small></dd></div>
+            <div><dt>总录制时长</dt><dd>${duration(recordedSeconds)}</dd></div>
+            <div><dt>已确认有效时长</dt><dd>${confirmedCount || !taskRecords.length ? duration(Math.floor(effectiveNs / 1e9)) : "待确认"}</dd></div>
+          </dl>
+        </section>
+        <section class="record-list" aria-labelledby="record-list-title">
+          <div class="record-toolbar">
+            <div class="section-head"><h3 id="record-list-title">录像记录</h3><span>${records.length} 段</span></div>
+            <div class="filter" role="group" aria-label="上传状态">${filters.map(([id, label]) => `<button data-action="filter" data-id="${id}" aria-pressed="${statusFilter === id}">${label}</button>`).join("")}</div>
+          </div>
+          ${days.size ? Array.from(days, ([date, items]) => `<section class="data-day" aria-label="${date}">
+            <h3>${date}</h3><div class="records">
+              ${items.map(record => `<button class="card record" data-action="record-details" data-id="${record.id}">
+                <div class="row"><span class="record-symbol">${icon("video")}</span><div class="record-title"><h3>${timeFormat.format(record.date)}</h3><small>录制时长 ${duration(record.duration)}</small><small>有效时长 ${recordQc(record).effective}</small></div>
+                  <div class="record-badges">${uploadBadge(record)}${qcBadge(recordQc(record))}</div></div>
+              </button>`).join("")}
+            </div>
+          </section>`).join("") : '<div class="card"><p>当前筛选下没有录像。</p></div>'}
+        </section>
+      </div>
     </div>`;
 }
 function deviceSimulation() {
@@ -977,22 +1025,23 @@ function renderDevice() {
 }
 
 const renders = { task: renderTask, data: renderData, device: renderDevice };
-function syncRecordToolbar() {
+function syncRecordStickyHeader() {
   if (page !== "data") return;
-  const list = screen.querySelector(".record-list");
-  const toolbar = list.querySelector(".record-toolbar");
-  const stuck = list.getBoundingClientRect().top <= screen.getBoundingClientRect().top;
-  toolbar.classList.toggle("is-stuck", stuck);
+  const area = screen.querySelector(".record-task-area");
+  const stuck = area.getBoundingClientRect().top <= screen.getBoundingClientRect().top + 8;
+  area.classList.toggle("is-stuck", stuck);
 }
-screen.addEventListener("scroll", syncRecordToolbar, { passive: true });
-window.addEventListener("resize", syncRecordToolbar);
+screen.addEventListener("scroll", syncRecordStickyHeader, { passive: true });
+window.addEventListener("resize", syncRecordStickyHeader);
 
 function render() {
   const oldFocus = screen.contains(document.activeElement) ? document.activeElement : null;
   const focusId = oldFocus?.id;
   const action = oldFocus?.dataset.action;
   const item = oldFocus?.dataset.id;
+  const filterScroll = page === "data" ? screen.querySelector(".filter")?.scrollLeft : 0;
   screen.innerHTML = renders[page]();
+  if (filterScroll) screen.querySelector(".filter").scrollLeft = filterScroll;
   renderSimulation();
   if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
   else if (action) Array.from(screen.querySelectorAll("[data-action]"))
@@ -1011,7 +1060,7 @@ function render() {
     });
     document.querySelector(".spec-body").scrollTop = 0;
   }
-  syncRecordToolbar();
+  syncRecordStickyHeader();
 }
 function navigate(to) {
   page = to;

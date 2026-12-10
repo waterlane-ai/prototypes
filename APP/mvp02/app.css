@@ -54,6 +54,8 @@ h1,h2,h3,p{margin:0}
   --phone-home-height:20px;
   --phone-safe-left:0px;
   --phone-safe-right:0px;
+  --phone-nav-height:58px;
+  --phone-nav-gap:8px;
   position:relative;
   isolation:isolate;
   display:flex;
@@ -97,11 +99,15 @@ h1,h2,h3,p{margin:0}
 .status-icons i:nth-child(2)::after{width:3px;height:3px;bottom:0;background:currentColor}
 .status-icons i:nth-child(3){position:relative;width:16px;height:9px;border:1px solid currentColor;border-radius:2px;background:currentColor;background-clip:content-box;padding:1px}
 .status-icons i:nth-child(3)::after{content:"";position:absolute;left:100%;top:2px;width:2px;height:3px;border-radius:0 1px 1px 0;background:currentColor}
-#screen{overflow:auto;min-height:0;flex:1;scrollbar-width:thin;scrollbar-color:var(--scrollbar) transparent}
+#screen{
+  overflow:auto;min-height:0;flex:1;isolation:isolate;scrollbar-width:thin;scrollbar-color:var(--scrollbar) transparent;
+  scroll-padding-block-end:calc(var(--phone-nav-height) + var(--phone-nav-gap) + 8px);
+}
 #screen:focus{outline:none}
 .badge{border:0;display:inline-flex;align-items:center;justify-content:center;gap:5px;border-radius:30px;padding:5px 9px;font-size:10px;font-weight:700;white-space:nowrap}
 .dot{width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block;flex:none}
 .content{padding:15px 16px 20px;display:grid;gap:13px}
+#screen>.content{padding-block-end:calc(20px + var(--phone-nav-height) + var(--phone-nav-gap))}
 .card{border:1px solid var(--edge);border-radius:16px;background:var(--paper);padding:13px;min-width:0}
 .card h3,.section-head h3{font-size:14px;line-height:1.4}
 .card p{font-size:12px;line-height:1.55;color:var(--muted)}
@@ -164,43 +170,62 @@ h1,h2,h3,p{margin:0}
 .secondary{background:#fff;border-color:var(--edge);color:var(--accent)}
 .secondary:hover{background:var(--surface);color:var(--accent-ink)}
 .mini{font-size:11px;color:var(--muted);line-height:1.45}
-.bottom-nav{display:grid;grid-template-columns:repeat(3,1fr);padding:5px 15px 3px;background:#fff;border-top:1px solid var(--edge);flex:none}
-.bottom-nav button{display:flex;align-items:center;justify-content:center;gap:3px;flex-direction:column;border:0;background:none;font-size:11px;font-weight:700;color:var(--muted);padding:3px 0;min-height:46px}
+.bottom-nav{
+  position:absolute;z-index:2;
+  inset-inline:calc(var(--phone-safe-left) + 12px) calc(var(--phone-safe-right) + 12px);
+  inset-block-end:calc(var(--phone-home-height) + var(--phone-nav-gap));
+  block-size:var(--phone-nav-height);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px 10px;
+  border:1px solid rgb(212 195 241 / 72%);border-radius:22px;background:rgb(252 252 252 / 94%);
+  box-shadow:0 6px 18px rgb(33 20 56 / 14%);
+}
+@supports ((backdrop-filter:blur(8px)) or (-webkit-backdrop-filter:blur(8px))){
+  .bottom-nav{
+    background:rgb(252 252 252 / 82%);
+    -webkit-backdrop-filter:blur(8px) saturate(115%);
+    backdrop-filter:blur(8px) saturate(115%);
+  }
+}
+.bottom-nav button{display:flex;align-items:center;justify-content:center;gap:3px;flex-direction:column;border:0;border-radius:14px;background:none;font-size:11px;font-weight:700;color:var(--muted);padding:3px 0;min-height:46px}
+.bottom-nav button:focus-visible{outline-offset:-3px}
 .nav-icon-slot{display:grid;place-items:center;width:42px;height:26px;border-radius:8px}
 .nav-icon{display:block;width:21px;height:21px}
-.bottom-nav button[aria-current=page]{color:var(--accent)}
-.bottom-nav button[aria-current=page] .nav-icon-slot{--nav-icon-background:var(--lavender);background:var(--nav-icon-background)}
+.bottom-nav button[aria-current=page]{color:var(--accent-ink)}
+.bottom-nav button[aria-current=page] .nav-icon-slot{--nav-icon-background:var(--lavender);background:var(--nav-icon-background);color:var(--accent)}
 .icon{width:16px;height:16px;display:inline-block;object-fit:contain;vertical-align:middle}
 .homebar{position:relative;z-index:4;pointer-events:none;height:var(--phone-home-height);background:var(--paper);display:grid;place-items:center;flex:none}
 .homebar::after{content:"";width:100px;height:4px;border-radius:999px;background:var(--frame)}
-.filter{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
-.filter button{font-size:11px;min-height:33px;padding:5px 8px;background:#fff;border:1px solid var(--edge);border-radius:8px}
+.filter{display:flex;gap:5px;flex-wrap:nowrap;margin-top:7px;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;scrollbar-color:var(--scrollbar) transparent}
+.filter button{flex:none;white-space:nowrap;font-size:11px;min-height:33px;padding:5px 4px;background:#fff;border:1px solid var(--edge);border-radius:8px}
+.filter button:focus-visible{outline-offset:-3px}
 .filter button[aria-pressed=true]{background:var(--lavender);border-color:var(--accent-edge);color:var(--accent-ink);font-weight:750}
+.record-task-area{--record-context-height:60px;min-width:0}
+.record-summary-anchor{position:sticky;inset-block-start:0;z-index:2;block-size:0;margin-inline:-16px}
 .record-list{display:grid;align-content:start;gap:13px;min-width:0}
+.record-task-area>.record-list{margin-block-start:13px}
 @supports (block-size:1cqh){
   #screen:has(.records-page){container-type:size}
   .records-page .record-list:has(.record){min-block-size:100cqh}
 }
 .record-toolbar{
-  --record-context-height:48px;
   position:sticky;
   inset-block-start:0;
+  min-width:0;
   z-index:1;
   margin-inline:-16px;
   padding:10px 16px;
   background:var(--canvas);
 }
-.record-toolbar.is-stuck{inset-block-start:var(--record-context-height);box-shadow:0 1px var(--edge)}
+.record-task-area.is-stuck .record-toolbar{inset-block-start:var(--record-context-height);box-shadow:0 1px var(--edge)}
 .record-toolbar .section-head h3{font-size:16px}
 .record-toolbar .section-head>span{font-size:12px;white-space:nowrap}
 .record-sticky-summary{
   position:absolute;
   inset-inline:0;
-  inset-block-end:100%;
+  inset-block-start:0;
   display:none;
-  align-items:center;
-  justify-content:space-between;
-  gap:12px;
+  flex-direction:column;
+  justify-content:center;
+  gap:4px;
   block-size:var(--record-context-height);
   padding-inline:16px;
   border-block-end:1px solid var(--edge);
@@ -208,10 +233,17 @@ h1,h2,h3,p{margin:0}
   font-size:14px;
   line-height:1.35;
 }
-.record-toolbar.is-stuck .record-sticky-summary{display:flex}
-.record-sticky-summary strong,.record-sticky-summary span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.record-sticky-summary strong{flex:1;font-size:16px}
-.record-sticky-summary span{max-inline-size:48%;text-align:end}
+.record-task-area.is-stuck .record-sticky-summary{display:flex}
+.record-sticky-main{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.record-sticky-main strong,.record-sticky-summary span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.record-sticky-main strong{flex:1;font-size:16px}
+.record-sticky-main span{max-inline-size:48%;text-align:end}
+.record-sticky-meta{display:flex;gap:2px 9px;font-size:10px;color:var(--muted)}
+.record-sticky-meta span{max-inline-size:100%}
+@container (max-width:315px){
+  .record-task-area{--record-context-height:72px}
+  .record-sticky-meta{flex-wrap:wrap}
+}
 .records{display:grid;gap:7px}
 .record{width:100%;text-align:left;display:block;padding:10px}
 .record:hover{border-color:var(--accent-edge)}
@@ -237,7 +269,12 @@ h1,h2,h3,p{margin:0}
 .device-wifi > span:first-child{min-width:0}
 .device-info .device-wifi-hint{grid-column:1/-1;text-align:start;color:var(--muted);font-size:11px;line-height:1.45}
 .detail-list{font-size:12px;color:var(--muted);padding-left:18px;line-height:1.65;margin:6px 0}
-#toast{position:absolute;z-index:2;left:15px;right:15px;bottom:66px;background:var(--ink);color:white;border-radius:9px;padding:9px 12px;pointer-events:none;font-size:12px;opacity:0;transition:opacity .2s}
+#toast{
+  position:absolute;z-index:2;
+  inset-inline:calc(var(--phone-safe-left) + 15px) calc(var(--phone-safe-right) + 15px);
+  inset-block-end:calc(var(--phone-home-height) + var(--phone-nav-gap) + var(--phone-nav-height) + 8px);
+  background:var(--ink);color:white;border-radius:9px;padding:9px 12px;pointer-events:none;font-size:12px;opacity:0;transition:opacity .2s;
+}
 #toast.show{opacity:1}
 .phone-overlay{
   position:absolute;inset:0;z-index:3;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);align-items:end;
