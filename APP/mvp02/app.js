@@ -9,22 +9,22 @@ const navIcons = {
   device: '<rect x="2.5" y="7" width="19" height="10" rx="3"/><circle cx="8" cy="12" r="2.3"/><circle cx="16" cy="12" r="2.3"/>'
 };
 const statusMeta = {
-  waiting: ["等待上传", "wait"], uploading: ["上传中", "work"],
-  complete: ["上传完成", "good"], failed: ["上传失败", "error"], pending: ["状态待同步", "sync"]
+  waiting: ["待上传", "wait"], uploading: ["上传中", "process"], interrupted: ["上传中断", "wait"],
+  failed: ["上传异常", "error"], complete: ["上传成功", "good"], pending: ["状态待同步", "sync"]
 };
-const qcStates = {
-  not_submitted: ["质检未开始", "", "待出结论"], queued: ["待质检", "wait", "待出结论"],
-  processing: ["质检处理中", "work", "待出结论"], awaiting_review: ["待人工质检", "wait", "待出结论"],
-  passed: ["质检通过", "good", "通过"], approved: ["质检通过", "good", "通过"],
-  rejected: ["质检不通过", "error", "不通过"], failed: ["质检不通过", "error", "不通过"],
-  held: ["质检不通过", "error", "不通过"], task_rejected: ["未达到任务要求", "error", "不通过"],
-  needs_device_decode: ["待解析", "wait", "待出结论"], no_qc: ["无需质检", "", "无需质检"],
-  frame_gap_pending: ["帧时间待核验", "wait", "待出结论"], frame_gap_exceeded: ["帧间隔异常", "error", "待出结论"],
-  error: ["质检处理异常", "error", "待出结论"], unknown: ["质检待同步", "", "待出结论"]
+const reviewStages = {
+  waiting: ["待质检", "wait"],
+  processing: ["质检中", "process"],
+  completed: ["质检完成", "good"]
+};
+// Example receipts only. The percentage is feedback, never a decision rule.
+const demoFeedback = {
+  passed: { reasons: ["符合任务要求"] },
+  rejected: { review_feedback: [{ title: "手出镜比例", value: "50%", tone: "error" }] }
 };
 const sampleQcReceipts = {
-  "R-1038": { qc_status: "passed", review_accepted_duration_ns: 46_000_000_000 },
-  "R-1037": { qc_status: "rejected", review_accepted_duration_ns: 0, reviewed_at: 1796606400000 }
+  "R-1038": { qc_status: "passed", ...demoFeedback.passed, review_accepted_duration_ns: 46_000_000_000 },
+  "R-1037": { qc_status: "rejected", reasons: ["未达到任务要求"], review_accepted_duration_ns: 0, reviewed_at: 1796606400000 }
 };
 const unreviewedSample = {
   id: "R-1039", task: activeTask.id, status: "complete", duration: 50, size: 65,
@@ -59,6 +59,7 @@ const stampFormat = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai"
 const dayFormat = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", year: "numeric", month: "long", day: "numeric" });
 const timeFormat = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
 const screen = document.querySelector("#screen");
+const recordSyncIndicator = document.querySelector("#record-sync-indicator");
 const nav = document.querySelector("#nav");
 const sheet = document.querySelector("#sheet");
 const phone = document.querySelector(".phone");
@@ -92,8 +93,11 @@ let previewRequest = 0;
 let simulationMarkup = "";
 let issueContext;
 let modalTrigger;
+let example = null;
 
 function save() {
+  // Presets are temporary. Only the regular walkthrough owns browser storage.
+  if (example) return;
   try { localStorage.setItem(storageKey, JSON.stringify(state)); }
   catch { /* The demo stays usable when browser storage is unavailable. */ }
 }
@@ -114,12 +118,12 @@ function rememberUploadStatus(record, now = Date.now()) {
   const last = record.lastUploadStatus;
   if (canSyncUpload(record) && (record.status !== last?.status || !Number.isFinite(last?.updatedAt))) {
     record.lastUploadStatus = { status: record.status, updatedAt: now };
-    if (record.status === "complete" && record.verifyAt != null) record.qcReceipt ??= { qc_status: "queued" };
     return true;
   }
   return false;
 }
 function setUploadStatus(record, status, now = Date.now()) {
+  delete record.holdExample;
   record.status = status;
   rememberUploadStatus(record, now);
 }
@@ -131,24 +135,39 @@ function uploadView(record) {
     ? category : "pending";
   return { status, fresh, last };
 }
-function uploadBadge(record) {
-  const { status, fresh, last } = uploadView(record);
-  const [label, color] = statusMeta[status];
-  return `<span class="badge upload-state ${color}"><i class="dot" aria-hidden="true"></i>${label}</span>${!fresh && status !== "pending"
-    ? `<small class="upload-last-sync"><strong>${statusMeta.pending[0]}</strong>上次更新 ${stampFormat.format(last.updatedAt)}</small>` : ""}`;
+function uploadNeedsSync({ status, fresh }) {
+  return status === "pending" || !fresh;
+}
+function recordStatusBadge([label, color]) {
+  return `<span class="badge record-status ${color}"><i class="dot" aria-hidden="true"></i>${label}</span>`;
+}
+function recordDetailUploadStatus({ status, fresh, last }) {
+  return recordStatusBadge(statusMeta[status]) + (!fresh && status !== "pending"
+    ? `<small class="upload-last-sync"><strong>${statusMeta.pending[0]}</strong>上次更新 ${stampFormat.format(last.updatedAt)}</small>` : "");
 }
 function recordQc(record) {
-  const uploaded = uploadView(record).status === "complete";
-  const receipt = record.qcReceipt ?? (uploaded ? sampleQcReceipts[record.id] : null);
-  const status = receipt?.qc_status ?? (uploaded ? "unknown" : "not_submitted");
-  const [label, color, outcome] = qcStates[status] ?? qcStates.unknown;
+  const receipt = record.qcReceipt ?? sampleQcReceipts[record.id];
+  const status = receipt?.qc_status;
+  const outcome = ["passed", "approved"].includes(status) ? "通过"
+    : ["rejected", "failed", "held", "task_rejected"].includes(status) ? "不通过" : null;
+  const reviewing = ["processing", "awaiting_review"].includes(status);
+  const review = outcome ? reviewStages.completed : reviewing ? reviewStages.processing : reviewStages.waiting;
   const accepted = receipt?.review_accepted_duration_ns;
   const effectiveNs = Number.isFinite(accepted) && accepted >= 0 ? accepted : null;
   const effective = effectiveNs == null ? "待确认" : duration(Math.floor(effectiveNs / 1e9));
-  return { label, color, outcome, effective, effectiveNs, receipt };
+  return { review, outcome, effective, effectiveNs, receipt };
 }
-function qcBadge(qc) {
-  return `<span class="badge ${qc.color}"><i class="dot"></i>${qc.label}</span>`;
+function recordProgress(record) {
+  const upload = uploadView(record);
+  const qc = recordQc(record);
+  const appeal = record.appeal && qc.outcome === "不通过" ? ["申诉中", "process"] : null;
+  let current = upload.status === "pending" ? null : statusMeta[upload.status];
+  if (qc.outcome) {
+    current = qc.outcome === "通过" ? ["质检通过", "good"] : ["质检不通过", "error"];
+  } else if (upload.status === "complete" || qc.review === reviewStages.processing) {
+    current = qc.review;
+  }
+  return { upload, qc, appeal, current: appeal || current };
 }
 function appealDeadline(qc) {
   if (qc.outcome !== "不通过") return null;
@@ -165,10 +184,9 @@ function appealDeadline(qc) {
   return deadline;
 }
 function appealOptions(record, qc) {
-  if (qc.outcome !== "不通过") return "";
-  if (record.appeal) return '<p class="appeal-note">申诉已提交 · 等待复核</p>';
+  if (qc.outcome !== "不通过" || record.appeal) return "";
   const deadline = appealDeadline(qc);
-  if (deadline == null) return '<p class="appeal-note">待同步申诉截止时间。</p>';
+  if (deadline == null) return "";
   const expired = Date.now() >= deadline;
   return `<div class="appeal-options" data-appeal-until="${deadline}">
     <p>截止 ${dayFormat.format(deadline)} ${timeFormat.format(deadline)}</p>
@@ -176,10 +194,33 @@ function appealOptions(record, qc) {
     ${expired ? "" : btn("申诉", "open-appeal", "secondary", `data-id="${record.id}"`)}
   </div>`;
 }
+function qcReasons(receipt) {
+  const lines = new Map();
+  const add = text => {
+    if (typeof text !== "string" || !text.trim()) return;
+    // The compatibility list can repeat structured feedback as “title：value”.
+    const key = text.replace(/[\s：:]/g, "");
+    if (!lines.has(key)) lines.set(key, text.trim());
+  };
+  if (Array.isArray(receipt.review_feedback)) {
+    for (const item of receipt.review_feedback) {
+      if (typeof item?.value !== "string" || !item.value.trim()) continue;
+      const title = typeof item.title === "string" ? item.title.trim() : "";
+      add([title, item.value.trim()].filter(Boolean).join(" "));
+    }
+  }
+  if (Array.isArray(receipt.reasons)) receipt.reasons.forEach(add);
+  return [...lines.values()];
+}
 function qcDetails(record) {
   const qc = recordQc(record);
-  return `<dl class="device-info"><div><dt>质检状态</dt><dd>${qcBadge(qc)}</dd></div>
-    <div><dt>质检结论</dt><dd>${qc.outcome}</dd></div><div><dt>有效时长</dt><dd>${qc.effective}</dd></div></dl>${appealOptions(record, qc)}`;
+  if (!qc.outcome && qc.effectiveNs == null) return "";
+  const result = qc.outcome ? `<div class="qc-result"><dt>质检结论</dt><dd>
+    <strong class="${qc.outcome === "通过" ? "qc-pass" : "qc-fail"}">${qc.outcome}</strong>
+    ${qcReasons(qc.receipt).map(reason => `<span class="qc-reason">${escapeText(reason)}</span>`).join("")}
+  </dd></div>` : "";
+  return `<dl class="device-info">${result}
+    <div><dt>有效时长</dt><dd>${qc.effective}</dd></div></dl>${appealOptions(record, qc)}`;
 }
 function duration(seconds) {
   return [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, "0")).join(":");
@@ -318,23 +359,11 @@ function renderTask() {
       </section>
     </div>`;
 }
-function recordMessage(record) {
-  const { status, fresh, last } = uploadView(record);
-  if (status === "pending") return "暂未收到上传状态，等待同步。";
-  if (!fresh) return "暂时无法读取最新上传状态。";
-  switch (status) {
-    case "waiting":
-      if (!networkReady()) return record.retryAt ? "设备离线，联网后自动重试。" : "设备离线，联网后自动上传。";
-      return record.retryAt ? "设备在线，等待自动重试。" : "设备在线，等待自动上传。";
-    case "uploading":
-      if (last.status === "verifying") return "视频已发送，平台正在核对。";
-      return record.uploadSource === "phone" ? "手机正在上传所选视频。" : "设备正在上传。";
-    case "complete": return "平台已核对并收齐原件。";
-    case "failed": return "可等待设备自动重试，或从手机手动上传。";
-  }
+function belongsToActiveTask(record) {
+  return (record.task ?? activeTask.id) === activeTask.id;
 }
 function renderData() {
-  const taskRecords = state.records.filter(record => (record.task ?? activeTask.id) === activeTask.id);
+  const taskRecords = state.records.filter(belongsToActiveTask);
   let recordedSeconds = 0;
   let effectiveNs = 0;
   let confirmedCount = 0;
@@ -345,11 +374,11 @@ function renderData() {
     effectiveNs += accepted;
     confirmedCount++;
   }
-  const filters = [["all", "全部"], ...Object.entries(statusMeta).map(([status, [label]]) => [status, label])];
-  const records = taskRecords.filter(record => {
-    const { status, fresh } = uploadView(record);
-    return statusFilter === "all" || statusFilter === status || (statusFilter === "pending" && !fresh);
-  }).sort((a, b) => b.date - a.date);
+  const filters = [["all", "全部"], ...Object.entries(statusMeta)
+    .filter(([status]) => status !== "pending")
+    .map(([status, [label]]) => [status, label])];
+  const records = taskRecords.filter(record => statusFilter === "all" || statusFilter === uploadView(record).status)
+    .sort((a, b) => b.date - a.date);
   const days = new Map();
   for (const record of records) {
     const date = dayFormat.format(record.date);
@@ -392,10 +421,13 @@ function renderData() {
           </div>
           ${days.size ? Array.from(days, ([date, items]) => `<section class="data-day" aria-label="${date}">
             <h3>${date}</h3><div class="records">
-              ${items.map(record => `<button class="card record" data-action="record-details" data-id="${record.id}">
-                <div class="row"><span class="record-symbol">${icon("video")}</span><div class="record-title"><h3>${timeFormat.format(record.date)}</h3><small>录制时长 ${duration(record.duration)}</small><small>有效时长 ${recordQc(record).effective}</small></div>
-                  <div class="record-badges">${uploadBadge(record)}${qcBadge(recordQc(record))}</div></div>
-              </button>`).join("")}
+              ${items.map(record => {
+                const { current, qc } = recordProgress(record);
+                return `<button class="card record" data-action="record-details" data-id="${record.id}">
+                  <div class="row"><span class="record-symbol">${icon("video")}</span><div class="record-title"><h3>${timeFormat.format(record.date)}</h3><small>录制时长 ${duration(record.duration)}</small><small>有效时长 ${qc.effective}</small></div>
+                    <div class="record-current-status">${current ? recordStatusBadge(current) : ""}</div></div>
+                </button>`;
+              }).join("")}
             </div>
           </section>`).join("") : '<div class="card"><p>当前筛选下没有录像。</p></div>'}
         </section>
@@ -419,17 +451,18 @@ function deviceSimulation() {
       ${recording ? `${btn("拨到 O · 停止录制", "stop", "secondary")}
         ${interrupted ? btn("模拟恢复录制", "resume-recording", "secondary") : btn("模拟设备重启", "restart-device", "secondary")}` : btn("拨到 I · 开始录制", "start", "secondary", needsTutorial || storage.hint ? "disabled" : "")}
       ${needsTutorial ? btn("先完成首次采集教程", "view-tutorial", "secondary") : ""}
-      ${uploading ? btn("模拟上传失败", "fail-upload", "secondary", `data-id="${uploading.id}"`) : ""}
+      ${uploading ? btn("模拟上传异常", "fail-upload", "secondary", `data-id="${uploading.id}"`) : ""}
     </div>
   </section>`;
 }
 function renderSimulation() {
-  const markup = state.device.connected
+  const deviceMarkup = state.device.connected
     ? `<section class="card"><h3>网络模拟</h3><div class="actions">
         ${state.device.wifi ? btn(networkReady() ? "模拟设备断网" : "模拟恢复联网", "toggle-network", "secondary", state.recording ? "disabled" : "") : '<p>配置设备 Wi-Fi 后可模拟断网。</p>'}
         ${btn(state.device.uploadSyncUnavailable ? "恢复上传状态同步" : "模拟上传状态暂不可读", "toggle-upload-sync", "secondary")}
       </div></section>${deviceSimulation()}`
     : '<section class="card"><p>连接双目设备后，可在这里模拟网络和机身操作。</p></section>';
+  const markup = examplePicker() + deviceMarkup;
   if (markup === simulationMarkup) return;
   const focused = simulation.contains(document.activeElement) ? document.activeElement : null;
   simulation.innerHTML = markup;
@@ -491,6 +524,8 @@ function render() {
   const item = oldFocus?.dataset.id;
   const filterScroll = page === "data" ? screen.querySelector(".filter")?.scrollLeft : 0;
   screen.innerHTML = renders[page]();
+  recordSyncIndicator.hidden = page !== "data" || !state.records.some(record =>
+    belongsToActiveTask(record) && uploadNeedsSync(uploadView(record)));
   if (filterScroll) screen.querySelector(".filter").scrollLeft = filterScroll;
   renderSimulation();
   if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
@@ -752,6 +787,29 @@ async function startTutorialPreview(cameraId) {
   button.disabled = true;
   status.textContent = "正在打开摄像头…";
   try {
+    const mode = example?.preset.camera;
+    if (mode) {
+      if (!cameraId) {
+        await new Promise(resolve => setTimeout(resolve, 650));
+        if (!sheet.open || request !== previewRequest) return;
+        const retry = button.dataset.retried === "true";
+        button.dataset.retried = "true";
+        if (!retry && mode === "denied") throw new DOMException("Demo", "NotAllowedError");
+        if (!retry && mode === "unavailable") throw new DOMException("Demo", "NotFoundError");
+      }
+      // Reuse the tutorial pictures. Never request access to the camera for this preset.
+      const frame = document.createElement("div");
+      frame.className = "tutorial-image tutorial-framing preview-example " + (cameraId === "near" ? "tutorial-return" : "tutorial-reach");
+      frame.innerHTML = `<img src="./assets/tutorial-framing.png" alt="教程示例画面">`;
+      sheet.querySelector(".preview-example")?.remove();
+      video.before(frame);
+      select.replaceChildren(new Option("示例画面 1", "far"), new Option("示例画面 2", "near"));
+      select.value = cameraId || "far";
+      select.closest("label").hidden = false;
+      status.textContent = cameraId ? "正在实时预览 · " + select.selectedOptions[0].text : "正在实时预览";
+      button.hidden = true;
+      return;
+    }
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("unavailable");
     const stream = await navigator.mediaDevices.getUserMedia({
       video: cameraId ? { deviceId: { exact: cameraId } } : { facingMode: { ideal: "environment" } },
@@ -808,7 +866,7 @@ function openIssueReport(source = "device", recording = null) {
         ${issueContext.recordingId ? `<div><dt>关联录像</dt><dd>${issueContext.recordingId}</dd></div>` : ""}
         ${startedAt != null ? `<div><dt>录制时间</dt><dd>${stampFormat.format(startedAt)}</dd></div>` : ""}
         ${restartAt != null ? `<div><dt>设备重启</dt><dd>${stampFormat.format(restartAt)}</dd></div>` : ""}
-        ${source === "upload" ? '<div><dt>上传状态</dt><dd>上传失败</dd></div>' : ""}
+        ${source === "upload" ? '<div><dt>上传状态</dt><dd>上传异常</dd></div>' : ""}
       </dl>
       ${!linkedDevice ? '<label>机背编号（可选）<input name="device-label" placeholder="例如 GILABS-0724" maxlength="40"></label>' : ""}
       <label>问题类型<select name="issue-type">
@@ -875,13 +933,22 @@ function submitIssueReport(form) {
     <div><dt>提交时间</dt><dd>${stampFormat.format(submittedAt)}</dd></div>
   </dl><div class="actions">${btn("完成", "close")}</div>`);
 }
+function recordProgressContent(record) {
+  const { upload, qc, appeal } = recordProgress(record);
+  return `<div class="record-stage"><dt>上传状态</dt><dd>${recordDetailUploadStatus(upload)}</dd></div>
+    <div class="record-stage"><dt>质检</dt><dd>${recordStatusBadge(qc.review)}</dd></div>
+    ${appeal ? `<div class="record-stage"><dt>申诉</dt><dd>${recordStatusBadge(appeal)}
+      <p class="record-stage-note">已提交申诉，等待平台复核。</p></dd></div>` : ""}`;
+}
 function recordDetailContent(record) {
   return `<dl class="device-info"><div><dt>录像编号</dt><dd>${record.id}</dd></div>
     <div><dt>设备</dt><dd>${deviceId}</dd></div><div><dt>开始时间</dt><dd>${dayFormat.format(record.date)} ${timeFormat.format(record.date)}</dd></div>
     <div><dt>结束时间</dt><dd>${record.ended != null ? `${dayFormat.format(record.ended)} ${timeFormat.format(record.ended)}` : "未记录"}</dd></div>
-    <div><dt>时长与大小</dt><dd>${duration(record.duration)} · ${record.size} MB</dd></div>
-    <div><dt>上传状态</dt><dd id="detail-status">${uploadBadge(record)}</dd></div></dl>
-    <p id="detail-message">${recordMessage(record)}</p>
+    <div><dt>时长与大小</dt><dd>${duration(record.duration)} · ${record.size} MB</dd></div></dl>
+    <section class="record-stage-section" aria-labelledby="record-stage-title">
+      <h3 id="record-stage-title">处理进度</h3>
+      <dl id="detail-progress" class="record-stage-list">${recordProgressContent(record)}</dl>
+    </section>
     ${recordRestartDetails(record)}
     <section class="detail-qc" aria-labelledby="detail-qc-title"><h3 id="detail-qc-title">质检详情</h3><div id="detail-qc">${qcDetails(record)}</div></section>
     ${canSyncUpload(record) && record.status === "failed" ? `<div class="actions">
@@ -926,10 +993,13 @@ function beginUpload(record, source = "device", now = Date.now()) {
 function toggleOnline(online) {
   state.device.online = online;
   const now = Date.now();
-  state.records.forEach(record => {
-    if (online && record.status === "waiting" && (record.retryAt ?? 0) <= now) beginUpload(record, "device", now);
-    if (!online && record.status === "uploading" && record.uploadSource !== "phone") setUploadStatus(record, "waiting", now);
-  });
+  for (const record of state.records) {
+    if (online && ["waiting", "interrupted"].includes(record.status) && (record.retryAt ?? 0) <= now) {
+      beginUpload(record, "device", now);
+    } else if (!online && record.status === "uploading" && record.uploadSource !== "phone") {
+      setUploadStatus(record, "interrupted", now);
+    }
+  }
 }
 function askPhoneJoin(returnedWithoutSwitch = false) {
   if (!state.device.connected || !networkReady()) return;
@@ -983,6 +1053,8 @@ document.addEventListener("click", event => {
   if (button.dataset.nav) { navigate(button.dataset.nav); return; }
   const { action, id } = button.dataset;
   switch (action) {
+    case "leave-example": leaveExample(); return;
+    case "repeat-example": if (example) startExample(example.preset); return;
     case "close": closeModal(); return;
     case "open-device": navigate("device"); return;
     case "connect": openConnect(); return;
@@ -1095,6 +1167,7 @@ document.addEventListener("click", event => {
       modal("重置演示？", `<p>清除本浏览器的模拟采集和配网记录，恢复到演示初始状态。</p><div class="actions">${btn("确认重置", "confirm-reset")}${btn("取消", "close", "secondary")}</div>`, "", "alert");
       return;
     case "confirm-reset":
+      example = null;
       state = initialState();
       statusFilter = "all";
       closeModal();
@@ -1120,6 +1193,11 @@ document.addEventListener("change", event => {
     render();
     return;
   }
+  if (event.target.matches("[data-example-picker]")) {
+    const preset = examplesForPage().find(item => item.key === event.target.value);
+    if (preset) startExample(preset);
+    return;
+  }
   if (event.target.id === "tutorial-camera-source") {
     void startTutorialPreview(event.target.value);
     return;
@@ -1131,9 +1209,7 @@ document.addEventListener("change", event => {
     if (!file || record?.status !== "failed" || !canSyncUpload(record)) return;
     const video = file.type.startsWith("video/") || /[.](mp4|mov|m4v|webm|mkv|avi|3gp)$/i.test(file.name);
     if (!video || !file.size) {
-      const message = sheet.querySelector("#local-video-error");
-      message.textContent = "请选择有效的视频文件。";
-      message.hidden = false;
+      showInvalidVideo();
       input.value = "";
       return;
     }
@@ -1175,6 +1251,7 @@ document.addEventListener("submit", event => {
     }
     record.appeal = { reason, submittedAt };
     save();
+    render();
     modal("录像详情", recordDetailContent(record), record.id);
     return;
   }
@@ -1209,6 +1286,7 @@ function tick() {
   let updating = false;
   const changed = new Set();
   for (const record of state.records) {
+    if (record.holdExample) continue;
     if (record.status === "waiting" && record.retryAt && now >= record.retryAt && networkReady()) {
       beginUpload(record, "device", now);
       updating = true;
@@ -1224,6 +1302,14 @@ function tick() {
       updating = true;
     } else if (record.status === "verifying" && now >= record.verifyAt) {
       setUploadStatus(record, "complete", now);
+      delete record.verifyAt;
+      record.qcReceipt = { qc_status: "queued" };
+      record.qcStartAt = now + 2500;
+      updating = true;
+      changed.add(record.id);
+    } else if (record.status === "complete" && now >= record.qcStartAt) {
+      if (record.qcReceipt?.qc_status === "queued") record.qcReceipt.qc_status = "processing";
+      delete record.qcStartAt;
       updating = true;
       changed.add(record.id);
     }
@@ -1232,13 +1318,220 @@ function tick() {
   save();
   if (!changed.size) return;
   render();
-  const detailStatus = sheet.open && document.querySelector("#detail-status");
-  if (detailStatus && changed.has(sheet.dataset.record)) {
+  const detailProgress = sheet.open && document.querySelector("#detail-progress");
+  if (detailProgress && changed.has(sheet.dataset.record)) {
     const record = state.records.find(item => item.id === sheet.dataset.record);
-    detailStatus.innerHTML = uploadBadge(record);
-    document.querySelector("#detail-message").textContent = recordMessage(record);
+    detailProgress.innerHTML = recordProgressContent(record);
     document.querySelector("#detail-qc").innerHTML = qcDetails(record);
   }
+}
+
+// Each preset feeds the regular screen and dialog renderers. Only the sidebar
+// contains the selectors, and only the temporary sample is held at a given step.
+const connectionExamples = [
+  { key: "disconnected", label: "未连接设备", network: "disconnected" },
+  { key: "unconfigured", label: "已识别，未配网", network: "unconfigured" },
+  { key: "offline", label: "设备离线", network: "offline" },
+  { key: "different", label: "手机和设备未同网", network: "different" },
+  { key: "ready", label: "已连接，可以录制" }
+];
+const recordingExamples = [
+  { key: "full", label: "存储卡已满", health: "full" },
+  { key: "missing", label: "没检测到存储卡", health: "missing" },
+  { key: "recording", label: "正在录制", recording: true },
+  { key: "restart", label: "录制中断", recording: true, restart: "interrupted" },
+  { key: "resumed", label: "重启后已恢复录制", recording: true, restart: "resumed" }
+];
+const exampleGroups = {
+  data: {
+    "质检": [
+      { key: "queued", label: "待质检", qc: "queued" },
+      { key: "processing", label: "质检中", qc: "processing" },
+      { key: "passed", label: "质检通过", qc: "passed" },
+      { key: "rejected", label: "质检不通过", qc: "rejected" }
+    ],
+    "申诉": [
+      { key: "expired", label: "已超过申诉期限", qc: "rejected", deadline: "expired" },
+      { key: "expiring", label: "填写申诉时到期（5 秒后）", qc: "rejected", deadline: "expiring", open: () => openAppeal(state.records[0]) },
+      { key: "appealing", label: "申诉中", qc: "rejected", appealed: true }
+    ],
+    "上传状态": [
+      { key: "waiting_offline", label: "待上传 · 离线", upload: "waiting", network: "offline" },
+      { key: "waiting_online", label: "待上传 · 在线", upload: "waiting" },
+      { key: "retry_offline", label: "自动重试 · 离线", upload: "waiting", retry: true, network: "offline" },
+      { key: "retry_online", label: "自动重试 · 在线", upload: "waiting", retry: true },
+      { key: "uploading", label: "设备上传中", upload: "uploading" },
+      { key: "phone_upload", label: "手机上传中", upload: "uploading", phone: true },
+      { key: "interrupted", label: "上传中断", upload: "interrupted", network: "offline" },
+      { key: "upload_failed", label: "上传异常", upload: "failed" },
+      { key: "invalid_video", label: "手动上传 · 无效文件", upload: "failed", open: showInvalidFileExample },
+      { key: "unsynced", label: "状态待同步 · 无历史", upload: "waiting", sync: "none" },
+      { key: "stale", label: "状态待同步 · 有历史", upload: "waiting", sync: "cached" }
+    ],
+    "录像记录": [
+      { key: "empty", label: "当前筛选下没有录像", filter: "failed" },
+      { key: "recovered", label: "重启后已恢复录制", restart: "resumed" },
+      { key: "not_recovered", label: "重启后未恢复录制", restart: "interrupted" }
+    ]
+  },
+  task: {
+    "采集与设备": [
+      ...connectionExamples, ...recordingExamples,
+      { key: "saved", label: "上一段已保存", saved: true }
+    ],
+    "采集教程": [
+      { key: "first", label: "先看采集教程", first: true },
+      { key: "tutorial", label: "首次采集教程", first: true, open: () => openTutorial() },
+      { key: "tutorial_again", label: "再次查看教程", open: () => openTutorial() },
+      { key: "camera_demo", label: "实时预览 · 示例画面", camera: "preview" },
+      { key: "camera_denied", label: "摄像头权限未开启", camera: "denied" },
+      { key: "camera_busy", label: "未能打开摄像头", camera: "unavailable" }
+    ]
+  },
+  device: {
+    "设备状态": [...connectionExamples, ...recordingExamples.slice(0, 3)],
+    "连接与配网": [
+      { key: "connect", label: "查找附近设备", network: "disconnected", open: openConnect },
+      { key: "not_found", label: "找不到设备", network: "disconnected", open: showDiscoveryHelp },
+      { key: "wifi", label: "让设备联网", network: "unconfigured", open: openWifi },
+      { key: "change_wifi", label: "更换设备 Wi-Fi", open: openWifi },
+      { key: "manual_wifi", label: "手动添加 Wi-Fi", open: () => openWifiForm(null) },
+      { key: "join", label: "让手机和设备同网", network: "different", open: () => askPhoneJoin() },
+      { key: "unchanged", label: "手机还未切换网络", network: "different", open: () => askPhoneJoin(true) },
+      { key: "joined", label: "设备已连接", open: showSetupComplete }
+    ],
+    "问题上报": [
+      { key: "report", label: "上报问题 · 可提取日志", open: () => openIssueReport() },
+      { key: "report_offline", label: "上报问题 · 未连接", network: "disconnected", open: () => openIssueReport() },
+      { key: "report_busy", label: "上报问题 · 录制中", recording: true, open: () => openIssueReport() },
+      { key: "report_power", label: "上报问题 · 无法开机", network: "disconnected", open: showPowerExample }
+    ]
+  }
+};
+
+function examplesForPage() {
+  return Object.values(exampleGroups[page]).flat();
+}
+function examplePicker() {
+  const records = page === "data";
+  const id = records ? "record-demo-stage" : "device-demo-stage";
+  const current = example?.page === page ? example.preset : null;
+  const options = Object.entries(exampleGroups[page]).map(([group, entries]) =>
+    `<optgroup label="${group}">${entries.map(item =>
+      `<option value="${item.key}" ${current === item ? "selected" : ""}>${item.label}</option>`).join("")}</optgroup>`
+  ).join("");
+  return `<section class="card record-status-simulation">
+    <h3><label for="${id}">${records ? "录像状态演示" : names[page] + "提示演示"}</label></h3>
+    <select id="${id}" data-example-picker>
+      <option value="" disabled ${current ? "" : "selected"}>选择演示场景</option>${options}
+    </select>
+    <p>${current && records ? `示例录像 ${unreviewedSample.id}。退出后恢复原记录。` : current?.camera ? "使用教程示例图，不调用摄像头。" : example ? "临时示例，退出后恢复原进度。" : "选择场景即可预览，不改动已存记录。"}</p>
+    <div class="example-actions">
+      ${records ? `<button type="button" class="link-btn" data-action="record-details" data-id="${unreviewedSample.id}">查看示例详情 ›</button>` : ""}
+      ${current ? '<button type="button" class="link-btn" data-action="repeat-example">重新演示</button>' : ""}
+      ${example ? '<button type="button" class="link-btn" data-action="leave-example">退出示例</button>' : ""}
+    </div>
+  </section>`;
+}
+function showPowerExample() {
+  openIssueReport();
+  const form = sheet.querySelector("#issue-form");
+  form.elements["issue-type"].value = "power";
+  refreshIssueForm(form);
+}
+function showInvalidVideo() {
+  const message = sheet.querySelector("#local-video-error");
+  message.textContent = "请选择有效的视频文件。";
+  message.hidden = false;
+}
+function showInvalidFileExample() {
+  const record = state.records[0];
+  modal("录像详情", recordDetailContent(record), record.id);
+  showInvalidVideo();
+  sheet.querySelector(".dialog-body").scrollTop = sheet.querySelector(".dialog-body").scrollHeight;
+}
+function setupRecordExample(sample, preset, now) {
+  const { qc, upload, restart } = preset;
+  if (upload) {
+    delete sample.qcReceipt;
+    sample.status = upload;
+    sample.uploadSource = preset.phone ? "phone" : "device";
+    sample.progress = upload === "waiting" ? 0 : 45;
+    sample.holdExample = true;
+    if (preset.retry) sample.retryAt = now;
+    if (preset.sync) {
+      state.device.uploadSyncUnavailable = true;
+      if (preset.sync === "cached") sample.lastUploadStatus = { status: "waiting", updatedAt: now - 60000 };
+    }
+  } else if (qc) {
+    const receipt = sample.qcReceipt = { qc_status: qc, ...demoFeedback[qc] };
+    if (qc === "passed") receipt.review_accepted_duration_ns = sample.duration * 1e9;
+    if (recordQc(sample).outcome === "不通过") {
+      receipt.review_accepted_duration_ns = 0;
+      if (preset.deadline === "expiring") receipt.appeal_deadline_at = now + 5000;
+      else receipt.reviewed_at = now - (preset.deadline === "expired" ? 7 * 86400000 : 0);
+      if (preset.appealed) sample.appeal = { reason: "申请复核", submittedAt: now };
+    }
+  }
+  if (restart) {
+    const event = { at: sample.date + 20000 };
+    if (restart === "resumed") event.resumedAt = event.at + 5000;
+    else sample.duration = 20;
+    sample.restarts = [event];
+  }
+  rememberUploadStatus(sample, now);
+}
+function startExample(preset) {
+  const original = example?.original ?? { state, statusFilter };
+  example = { original, page, preset };
+  state = initialState();
+  const now = Date.now();
+  const wifi = demoWifiNetworks[0].name;
+  if (preset.network !== "disconnected") {
+    state.device = {
+      connected: true, health: preset.health || "normal",
+      wifi: preset.network === "unconfigured" ? "" : wifi,
+      phoneWifi: preset.network === "unconfigured" ? deviceId : preset.network === "different" ? "" : wifi,
+      online: !["offline", "unconfigured"].includes(preset.network)
+    };
+  }
+  state.tutorialAcknowledged = !preset.first;
+  if (preset.recording) {
+    const restarts = [];
+    if (preset.restart) {
+      const event = { at: now - 8000 };
+      if (preset.restart === "resumed") event.resumedAt = now - 3000;
+      restarts.push(event);
+    }
+    state.recording = { started: now - 28000, task: activeTask.id, restarts };
+  }
+  const sample = state.records[0];
+  // A single sample also makes the task's "待确认" total and the empty filter reproducible.
+  if (page === "data") {
+    state.records = [sample];
+    setupRecordExample(sample, preset, now);
+  } else if (preset.saved) {
+    state.current = sample.id;
+    sample.ended = sample.date + sample.duration * 1000;
+  }
+  statusFilter = preset.filter || "all";
+  screen.scrollTop = 0;
+  render();
+  phone.scrollIntoView({ block: "nearest" });
+  if (preset.camera) {
+    openTutorial(2);
+    void startTutorialPreview();
+  } else {
+    preset.open?.();
+  }
+}
+function leaveExample() {
+  if (!example) return;
+  ({ state, statusFilter } = example.original);
+  example = null;
+  screen.scrollTop = 0;
+  render();
+  phone.scrollIntoView({ block: "nearest" });
 }
 
 // Queue recordings saved by the earlier prototype before automatic upload.

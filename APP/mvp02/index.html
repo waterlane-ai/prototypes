@@ -27,17 +27,18 @@
           <div><dt>设备卡</dt><dd>显示设备编号、Wi-Fi 和存储卡状态。手机连接与设备联网分开显示。</dd></div>
           <div><dt>开录条件</dt><dd>已连接设备、存储卡可用且首次教程已确认后即可开录。支持离线录制，设备联网后自动上传。</dd></div>
           <div><dt>录制与保存</dt><dd>拨 I 开录，拨 O 停录。App 按设备事件计时，重启时暂停，恢复后继续。保存后可直接录下一段。</dd></div>
-          <div><dt>教程预览</dt><dd>原型使用浏览器摄像头，翻页或关闭时释放。正式版接入设备的双目视频流。</dd></div>
+          <div><dt>教程预览</dt><dd>常规预览使用浏览器摄像头。「采集提示演示」可直接查看教程示例画面、权限拒绝和打开失败。</dd></div>
         </dl>
       </section>
       <section id="spec-data" data-spec="data" aria-label="记录页状态" hidden>
         <h2>记录页</h2>
-        <p class="spec-intro">录像按日期分组。任务汇总卡到顶时，任务名、采集员和下方的任务 ID、区域经理、子账号一起吸顶。段数和筛选随后固定在下方。详情显示录制时间、上传状态、质检结果及中断分段。</p>
+        <p class="spec-intro">录像按日期分组，每段只显示一个当前状态。任务名、采集员、任务 ID、区域经理和子账号随任务卡吸顶，段数和筛选固定在下方。</p>
         <dl class="spec-states">
           <div><dt>任务汇总</dt><dd>显示采集员归属和任务录像数量、录制时长、已确认有效时长。时长上限以任务配置为准。筛选只影响列表，标签单行排列，窄屏可横滑。</dd></div>
-          <div><dt>上传与同步</dt><dd>平台确认收齐后显示上传完成。读不到新状态时保留上次状态和时间，无缓存时显示「状态待同步」。</dd></div>
-          <div><dt>上传失败</dt><dd>支持等待设备自动重试或由手机手动上传。两种路径沿用同一个录像 ID。</dd></div>
-          <div><dt>质检与申诉</dt><dd>质检结论和有效时长读取平台回执，缺少时长数据则显示「待确认」。质检不通过时可在截止前申诉。</dd></div>
+          <div><dt>录像进度</dt><dd>详情显示上传状态和质检进度。质检分为「待质检」「质检中」「质检完成」。提交申诉后显示申诉进度。</dd></div>
+          <div><dt>同步与重试</dt><dd>待同步时在记录页顶部显示圆环，恢复后自动隐藏。列表保留最后确认的状态。设备自动重试和手机手动上传沿用同一个录像 ID。</dd></div>
+          <div><dt>质检与申诉</dt><dd>质检完成后，按回执显示「通过」或「不通过」及返回的理由。有效时长未返回时显示「待确认」。不通过时可在截止前申诉。</dd></div>
+          <div><dt>状态模拟</dt><dd>在「录像状态演示」选择上传、质检或申诉场景，点「查看示例详情」核对进度和结论。退出示例可恢复原记录。</dd></div>
         </dl>
       </section>
       <section id="spec-device" data-spec="device" aria-label="设备页状态" hidden>
@@ -47,7 +48,7 @@
           <div><dt>连接与配网</dt><dd>核对设备编号后为设备配网，再引导手机同网。Wi-Fi 选择页只滚动网络列表，设备编号和重新扫描在顶部，手动输入在底部。</dd></div>
           <div><dt>设备上报</dt><dd>设备提供身份、网络、存储和开录、停录、重启、恢复事件。录像事件关联设备编号、录像 ID 和时间。</dd></div>
           <div><dt>问题上报</dt><dd>可从设备页、录制异常或上传失败进入。原型在本机保存描述和所选录像编号。</dd></div>
-          <div><dt>接入范围</dt><dd>模拟区用于演示机身开关、断网、存储和上传。正式联调需接入设备事件和平台回执。</dd></div>
+          <div><dt>提示演示</dt><dd>在「设备提示演示」选择连接、配网、存储或问题上报场景。切换示例不会覆盖原记录。</dd></div>
         </dl>
       </section>
     </div>
@@ -56,6 +57,9 @@
   <div class="phone">
     <div class="phone-app">
       <div class="statusbar" aria-hidden="true"><span>9:41</span><span class="status-icons"><i></i><i></i><i></i></span></div>
+      <div id="record-sync-indicator" class="record-sync-indicator" role="status" hidden>
+        <span class="record-sync-ring" aria-hidden="true"></span><span>上传状态待同步</span>
+      </div>
       <main id="screen" tabindex="-1"></main>
       <nav id="nav" class="bottom-nav" aria-label="主导航"></nav>
       <div id="toast" role="status" aria-live="polite"></div>
