@@ -164,7 +164,8 @@ h1,h2,h3,p{margin:0}
 .capture-device .device-info div:nth-child(3),.device-summary .device-info div:nth-child(3){--img:var(--i-card)}
 .device-summary .device-info div:nth-child(2){--img:var(--i-phone)}
 .device-summary .device-info div:nth-child(4){--img:var(--i-storage)}
-.device-summary .device-info div:nth-child(5){--img:var(--i-info)}
+.device-summary .device-info .firmware-row{--img:var(--i-info)}
+.device-summary .device-info .app-row{--img:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' fill='none' stroke-width='1.8'%3E%3Crect x='3' y='3' width='7' height='7' rx='1.8'/%3E%3Crect x='14' y='3' width='7' height='7' rx='1.8'/%3E%3Crect x='3' y='14' width='7' height='7' rx='1.8'/%3E%3Crect x='14' y='14' width='7' height='7' rx='1.8'/%3E%3C/svg%3E")}
 .badge{border:0;display:inline-flex;align-items:center;justify-content:center;gap:5px;border-radius:30px;padding:5px 9px;white-space:nowrap;font-size:11px;font-weight:550;color:#656b80;background:#eff1f7}
 .dot{width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block;flex:none}
 .badge.good{color:#13725a;background:#e2f7ef}
@@ -257,12 +258,12 @@ h1,h2,h3,p{margin:0}
 .task-head .badge{margin-left:auto}
 #screen .device-summary{padding-bottom:17px}
 .device-summary>.task-head{
-  display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto;margin:0 -19px;padding:13px 19px 17px;gap:10px;
+  display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto;margin:0 -19px;padding:12px 19px;gap:6px;
   background:radial-gradient(ellipse 38% 6% at 50% 63%,#646b8a33,transparent 87%),radial-gradient(ellipse 76% 50% at 53% 40%,#f8f9ff,transparent),linear-gradient(140deg,#e7ecfa,#e0e4f3)
 }
-.device-summary .task-symbol{order:-1;grid-column:1/-1;width:100%;height:clamp(100px,31cqw,130px);background:var(--device-image) center 54% / auto 116% no-repeat;filter:drop-shadow(0 12px 7px #2625401f)}
+.device-summary .task-symbol{order:-1;grid-column:1/-1;width:100%;height:clamp(90px,26cqw,110px);background:var(--device-image) center 54% / auto 116% no-repeat;filter:drop-shadow(0 12px 7px #2625401f)}
 #screen[data-device-art="ego-lite"] .capture-device-heading::after,
-#screen[data-device-art="ego-lite"] .device-summary .task-symbol{
+#screen[data-device-art="ego-lite"] .device-summary .task-symbol,.firmware-art{
   background-image:url("./assets/device-ego-lite.webp");
   background-size:auto 90%;
   background-position:55% 50%;
@@ -275,8 +276,17 @@ h1,h2,h3,p{margin:0}
 .device-summary .actions{margin-top:7px}
 .device-summary .network-actions{display:inline-flex;align-items:center;gap:7px;flex:none}
 .device-summary .device-wifi .link-btn{min-height:40px;min-width:44px;margin-block:-7px;padding:0 0 0 4px;text-align:right;font-size:13px;font-weight:600}
-.device-summary .device-info div{min-height:43px;padding-block:8px}
-#screen .device-report{padding:16px 18px}
+.device-summary .device-info div{min-height:39px;padding-block:6px}
+.device-summary .device-info .version-row{position:relative;min-height:43px}
+.version-link{display:flex;align-items:center;gap:7px;color:var(--accent-ink);font-weight:590;border:0;background:none;padding:0}
+.update-alert{display:grid;place-items:center;width:15px;height:15px;border-radius:50%;background:#c64b13;color:white;font:bold 11px/1 Arial,sans-serif}
+.update-alert::before{content:"!"}
+.version-link span[aria-hidden]{font-size:18px;line-height:1}
+.version-link::after{content:"";position:absolute;inset:0;border-radius:8px}
+.version-link:focus-visible{outline:0}
+.version-link:focus-visible::after{outline:2px solid var(--accent)}
+.version-row:hover dt{color:var(--accent-ink)}
+#screen .device-report{padding:12px 18px}
 .device-report p{margin-top:3px;max-width:19em}
 .device-report .btn{flex:none;min-height:40px;font-size:13px;padding-inline:14px}
 .detail-list{padding-left:18px;margin:6px 0}
@@ -414,6 +424,44 @@ dialog input:not([type=checkbox]){width:100%;min-width:0;min-height:44px;border:
 dialog :is(input:not([type=checkbox]), select, textarea){font-size:16px}
 dialog .checkbox{display:flex;align-items:center;gap:6px;min-height:32px}
 dialog .device-option{margin-top:9px;width:100%;text-align:left}
+
+/* 版本更新与固件回退 */
+.firmware-summary,.firmware-change{
+  background:linear-gradient(118deg,#f1f0ff,#e7ebf9);border-radius:19px;padding:15px 17px;
+  font-variant-numeric:tabular-nums;
+}
+.firmware-summary{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.firmware-summary .brand-mark{width:62px;height:62px;margin-right:8px;border-radius:16px;box-shadow:0 4px 14px #38367712}
+.firmware-summary>div{display:grid;gap:3px;flex:none;font-size:12px;color:#515a73}
+.firmware-summary small,.firmware-change small{font-size:12px;font-weight:530}
+.firmware-summary strong{color:var(--ink);font-size:29px;line-height:1.25;letter-spacing:-.5px}
+.firmware-art{width:48%;max-width:150px;height:81px;background-repeat:no-repeat;background-size:contain}
+.firmware-update{padding:19px 2px;border-bottom:1px solid var(--edge)}
+.firmware-update h3,.firmware-history h3{font-size:16px;font-weight:650}
+.firmware-update p,.firmware-history p{margin:5px 0 0}
+.firmware-update .btn{margin-top:14px;width:100%;min-height:48px}
+.firmware-history{padding:17px 2px 0}
+.firmware-history .row{gap:14px;padding-block:13px 5px}
+.firmware-history .row+.row{border-top:1px solid var(--edge);margin-top:8px}
+.firmware-history strong{font-size:15px;font-weight:620}
+.firmware-history p{font-size:12px}
+.firmware-history .btn{flex:none;padding:8px 19px;min-height:40px;font-size:13px}
+.firmware-notice{background:#fff5e2;margin-top:13px;border-radius:13px;padding:10px 13px}
+.firmware-notice p{color:#845319;margin:0}
+.firmware-notice .btn{margin-top:8px;min-height:38px;padding-block:6px;background:white;font-size:13px}
+.firmware-change{display:grid;gap:7px;text-align:center;color:#555e78;margin-bottom:14px}
+.firmware-change strong{color:var(--ink);font-size:23px}
+.firmware-change strong span{margin:0 8px;font-weight:500;color:var(--accent)}
+.firmware-confirm{grid-template-columns:1fr 1.4fr;margin-top:17px}
+.firmware-stage{margin-block:17px 9px;font-size:14px;font-weight:570}
+.firmware-stage b{color:var(--accent-ink);font-variant-numeric:tabular-nums}
+#firmware-progress{display:block;appearance:none;width:100%;height:8px;border:0;border-radius:9px;overflow:hidden;background:var(--lavender);accent-color:var(--accent);margin-bottom:12px}
+#firmware-progress::-webkit-progress-bar{background:var(--lavender)}
+#firmware-progress::-webkit-progress-value{background:var(--accent);border-radius:9px}
+#firmware-progress::-moz-progress-bar{background:var(--accent);border-radius:9px}
+.firmware-latest{color:#13725a}
+p.firmware-latest{margin:16px 0;font-weight:550;text-align:center}
+
 .switch-instructions{margin-top:13px}
 .switch-target{flex:none;color:var(--accent);font-size:13px;font-weight:600}
 .device-option + .link-btn{margin-top:6px;min-height:38px;font-size:13px}
@@ -662,8 +710,13 @@ dialog .device-option{margin-top:9px;width:100%;text-align:left}
   .wifi-picker-header .btn,.wifi-picker-footer .btn{min-height:35px;padding:6px 10px}
 }
 @media(max-height:760px){
-  .device-summary .device-info div{min-height:37px;padding-block:6px}
+  .device-summary .device-info div{min-height:37px}
+  .device-summary .device-info .version-row{min-height:40px}
   .device-summary .task-symbol{height:clamp(54px,calc(100dvh - 514px),88px)}
   .device-summary>.task-head{padding-block:10px;gap:4px}
   .device-summary .btn{min-height:40px;padding-block:8px}
+}
+@media(max-height:630px){
+  .device-summary>.task-head{grid-template-columns:23% minmax(0,1fr) auto;gap:8px;background:linear-gradient(140deg,#e7ecfa,#e0e4f3)}
+  #screen[data-device-art] .device-summary .task-symbol{grid-column:auto;height:48px;background-size:contain}
 }
