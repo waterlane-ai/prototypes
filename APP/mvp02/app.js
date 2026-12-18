@@ -27,6 +27,18 @@ const unreviewedSample = {
 const demoDeviceIds = ["GILABS-0724", "GILABS-0831", "GILABS-0916"];
 const defaultDeviceId = demoDeviceIds[0];
 const deviceModel = "stream Ego Lite 双目";
+// Compatible demo packages, newest first. The phone can send them over the device hotspot.
+const firmwareReleases = [
+  { version: "1.2.0", notes: "改善 Wi-Fi 断开后的自动重连，减少录像上传中断。" },
+  { version: "1.1.8", notes: "优化设备启动速度和存储卡识别。" },
+  { version: "1.1.7", notes: "改善长时间录制的稳定性。" }
+];
+const latestFirmware = firmwareReleases[0];
+const appReleases = [
+  { version: "0.2.1", notes: "优化设备状态同步，缩短重新连接的等待时间。" },
+  { version: "0.2.0", notes: "优化采集页和录像记录的显示。" },
+  { version: "0.1.9", notes: "改善设备连接的稳定性。" }
+];
 const switchPhoto = `<img class="device-switch-photo" src="./assets/device-switch.jpg" width="780" height="573" alt="双目设备右侧的实体开关，上方是 O 档，下方是 I 档">`;
 const collectorAccount = { name: "采集员 007", regionalManager: "华东区经理", subaccount: "华东采集组 01" };
 const collectorHierarchy = [
@@ -68,6 +80,7 @@ function newDevice(id) {
 function initialState() {
   return {
     device: newDevice(defaultDeviceId),
+    appVersion: appReleases[1].version, appRollbackUsed: false,
     tutorialAcknowledged: false, recording: null, current: null,
     issueReports: [],
     records: [
@@ -83,6 +96,8 @@ function loadState() {
   catch { return initialState(); }
 }
 let state = loadState();
+// Older demos stored the phone's APP version on the active camera.
+state.appVersion ??= state.device.software ?? appReleases[1].version;
 // Earlier sessions and example recordings all used the original demo device.
 if (!demoDeviceIds.includes(state.device.id)) state.device.id = defaultDeviceId;
 let page = "task";
@@ -237,6 +252,10 @@ function ongoingDeviceUpload() {
 }
 function networkReady(device = state.device) { return Boolean(device?.wifi && device.online); }
 function sameWifi() { return networkReady() && state.device.phoneWifi === state.device.wifi; }
+function phoneConnected() {
+  const { connected, phoneWifi, id, wifi } = state.device;
+  return connected && (sameWifi() || phoneWifi === id || !wifi);
+}
 
 const storageScenarios = {
   normal: { label: "空间充足", available: "38.6 GB" },
@@ -254,11 +273,10 @@ function deviceNetworkBadge() {
   return `<span class="badge network-state ${color}"><i class="dot" aria-hidden="true"></i>${label}</span>`;
 }
 function renderCaptureDevice() {
-  const { id: deviceId, connected, wifi, phoneWifi } = state.device;
+  const { id: deviceId, connected, wifi } = state.device;
   const online = connected && networkReady();
   const sameNetwork = sameWifi();
-  const phoneConnected = sameNetwork || phoneWifi === deviceId || !wifi;
-  const phoneStatus = !connected ? "手机还没连上设备" : phoneConnected ? "手机已连上设备" : online ? "手机还没和设备同网" : "手机已识别设备";
+  const phoneStatus = !connected ? "手机还没连上设备" : phoneConnected() ? "手机已连上设备" : online ? "手机还没和设备同网" : "手机已识别设备";
   const wifiStatus = !connected ? "待连接" : online ? "设备已连上 Wi-Fi" : "设备还没连上 Wi-Fi";
   const storage = deviceStorage();
   const connectionAction = sameNetwork ? ["设备详情", "open-device"] : online
@@ -509,7 +527,9 @@ function renderDevice() {
           </dd></div>
           <div><dt>存储卡状态</dt><dd>${connected ? `<span class="badge ${storage.hint ? "error" : "good"}">${storage.hint ? storage.label : "正常"}</span>` : "待设备上报"}</dd></div>
           <div><dt>存储卡容量</dt><dd>${connected && storage.available ? `剩余 ${storage.available} / 总计 64 GB` : "—"}</dd></div>
-          <div><dt>固件版本</dt><dd>${connected ? "1.1.8" : "—"}</dd></div></dl>
+          ${versionRow("firmware")}
+          ${versionRow("app")}
+        </dl>
         <div class="actions">
           ${connected ? btn("切换设备", "switch-device", "primary", busy ? 'disabled aria-describedby="switch-busy"' : 'aria-haspopup="dialog"') : btn("查找并连接设备", "connect")}
         </div>
@@ -608,6 +628,7 @@ function releaseModal() {
   target.focus({ preventScroll: phone.contains(target) });
 }
 function closeModal() {
+  if (sheet.querySelector("#firmware-progress")) return;
   if (sheet.open) sheet.close();
   releaseModal();
 }
@@ -757,6 +778,146 @@ function openWifiForm(network) {
       <button class="btn primary" type="submit">让设备连接这个 Wi-Fi</button>
       ${btn("重新选 Wi-Fi", "wifi-setup", "secondary")}
     </form>`);
+}
+function versionInfo(component) {
+  const isApp = component === "app";
+  const releases = isApp ? appReleases : firmwareReleases;
+  const installed = isApp ? state.appVersion : state.device.firmware;
+  const current = releases.find(release => release.version === installed) ?? releases[1];
+  const older = releases.slice(releases.indexOf(current) + 1);
+  return {
+    name: isApp ? "汲光APP" : "设备固件",
+    label: isApp ? "APP版本" : "固件版本",
+    action: isApp ? "app-version" : "firmware",
+    current, latest: releases[0],
+    previous: isApp ? (state.appRollbackUsed ? [] : older.slice(0, 1)) : older
+  };
+}
+function versionRow(component) {
+  const { label, action, current, latest } = versionInfo(component);
+  const visible = component === "app" || state.device.connected;
+  const hasUpdate = visible && current !== latest;
+  const notice = component === "app" ? "有新APP版本可更新" : "有新固件可更新";
+  return `<div class="version-row ${component}-row"><dt id="${component}-label">${label}</dt><dd>
+    <button type="button" class="version-link ${component}-link" data-action="${action}" aria-haspopup="dialog"
+      aria-labelledby="${component}-label ${component}-value${hasUpdate ? ` ${component}-alert` : ""}">
+      <span id="${component}-value">${visible ? current.version : "连接后查看"}</span>
+      ${hasUpdate ? `<span class="update-alert" id="${component}-alert" role="img" aria-label="${notice}" title="${notice}"></span>` : ""}
+      <span aria-hidden="true">›</span>
+    </button>
+  </dd></div>`;
+}
+function updateBlocker(component) {
+  if (state.recording) return { message: "请先把开关拨回 O 结束录制，再更新或回退版本。" };
+  if (component === "app") return null;
+  if (!state.device.connected) return { message: "请先连接设备，再检查更新。", label: "连接设备", action: "connect" };
+  if (!phoneConnected()) {
+    return networkReady()
+      ? { message: "手机和设备还没连到同一个 Wi-Fi。", label: "让手机同网", action: "join-phone" }
+      : { message: "设备已离线，请先恢复连接。", label: "给设备配网", action: "wifi-setup" };
+  }
+  return null;
+}
+function updateNotice(blocker) {
+  return blocker ? `<div class="firmware-notice"><p>${blocker.message}</p>
+    ${blocker.action ? btn(blocker.label, blocker.action, "secondary") : ""}</div>` : "";
+}
+function versionSummary(component, current) {
+  const isApp = component === "app";
+  return `<div class="firmware-summary">
+    <div><small>当前版本</small><strong>${current.version}</strong><span>${isApp ? "汲光APP" : state.device.id}</span></div>
+    <span class="${isApp ? "brand-mark" : "firmware-art"}" aria-hidden="true"></span>
+  </div>`;
+}
+function openVersion(component) {
+  const isApp = component === "app";
+  const { label, current, latest, previous } = versionInfo(component);
+  const blocker = updateBlocker(component);
+  if (!isApp && !state.device.connected) {
+    modal(label, updateNotice(blocker));
+    return;
+  }
+  const update = current !== latest;
+  const button = (release, text, kind) => btn(text, `choose-${component}`, kind,
+    `data-id="${release.version}" aria-label="${text}至 ${release.version}" ${blocker ? "disabled" : ""}`);
+  const empty = isApp && state.appRollbackUsed ? "已回退到上一个版本，不能继续回退。" : "暂无更早的可用版本。";
+  modal(label, `${versionSummary(component, current)}
+    ${updateNotice(blocker)}
+    <section class="firmware-update">
+      <h3>${update ? `新版本 ${latest.version}` : '<span class="firmware-latest">✓ 已是最新版本</span>'}</h3>
+      <p>${latest.notes}</p>
+      ${update ? button(latest, isApp ? "更新APP" : "更新固件", "primary") : ""}
+    </section>
+    <section class="firmware-history">
+      <h3>${isApp ? "回退到上一个版本" : "可回退版本"}</h3>
+      ${previous.map(release => `<div class="row">
+        <div><strong>${release.version}</strong><p>${release.notes}</p></div>
+        ${button(release, "回退", "secondary")}
+      </div>`).join("") || `<p>${empty}</p>`}
+    </section>`);
+}
+function changeVersion(component, confirmed, target) {
+  const item = versionInfo(component);
+  const { current, latest, previous } = item;
+  const release = target === latest.version ? latest : previous.find(entry => entry.version === target);
+  if (updateBlocker(component) || !release || release === current) return openVersion(component);
+  const rollback = release !== latest;
+  const action = rollback ? "回退" : "更新";
+  const isApp = component === "app";
+  const transfer = isApp ? "正在下载安装包" : "正在传输设备固件";
+  const device = state.device;
+  const versions = `<div class="firmware-change">
+    <small>${isApp ? item.name : device.id}</small><strong>${current.version} <span>→</span> ${release.version}</strong>
+  </div>`;
+  if (!confirmed) {
+    const appNote = rollback ? "只能回退到上一个版本。回退后可重新更新到最新版。" : release.notes;
+    modal(`确认${action}${item.name}？`, `${versions}
+      <p>${isApp ? appNote : `${rollback ? "回退后将失去新版的改进。" : ""}设备会自动重启，请保持供电，直到${action}完成。`}</p>
+      <div class="actions firmware-confirm">
+        ${btn("取消", item.action, "secondary")}
+        ${btn("确认" + action, `install-${component}`, "primary", `data-id="${release.version}"`)}
+      </div>`, "", "alert");
+    return;
+  }
+  modal(`正在${action}${item.name}`, `${versions}
+    <div class="row firmware-stage"><span role="status">${transfer}</span><b>0%</b></div>
+    <progress id="firmware-progress" aria-label="${item.name}${action}进度" value="0" max="100"></progress>
+    <p>${isApp ? `请保持网络连接，等待${action}完成。` : "请保持设备通电，不要拨动开关。"}</p>`);
+  sheet.querySelector(".close").remove();
+  const progress = sheet.querySelector("#firmware-progress");
+  const stage = sheet.querySelector(".firmware-stage span");
+  const percent = sheet.querySelector(".firmware-stage b");
+  const started = performance.now();
+  const timer = setInterval(() => {
+    if (!sheet.open || !progress.isConnected || state.device !== device) {
+      clearInterval(timer);
+      return;
+    }
+    const value = Math.min(100, Math.floor((performance.now() - started) / 45));
+    progress.value = value;
+    percent.textContent = value + "%";
+    const message = value < 35 ? transfer : value < 80 ? "正在安装" + item.name : isApp ? "正在核对版本" : "设备正在重启";
+    if (stage.textContent !== message) stage.textContent = message;
+    if (value < 100) return;
+    clearInterval(timer);
+    if (updateBlocker(component)) return isApp ? openVersion(component) : firmwareFailed(target);
+    if (isApp) {
+      state.appVersion = release.version;
+      state.appRollbackUsed = rollback;
+    } else {
+      device.firmware = release.version;
+    }
+    save();
+    render();
+    modal(`${item.name}${action}成功`, `${versionSummary(component, release)}
+      <p class="firmware-latest">✓ ${isApp ? `汲光APP 已${action}至 ${release.version}。` : "设备已重启并重新连接。"}</p>
+      <div class="actions">${btn("完成", "close")}</div>`);
+  }, 100);
+}
+function firmwareFailed(target) {
+  modal("固件传输中断", `<p>${state.device.id} 的固件仍为 ${versionInfo("firmware").current.version}。请检查设备连接后重试。</p>
+    <div class="actions">${btn("重试", "choose-firmware", "primary", `data-id="${target}"`)}
+      ${btn("返回固件版本", "firmware", "secondary")}</div>`);
 }
 function openTutorial(step = 0) {
   const required = tutorialRequired();
@@ -1095,6 +1256,12 @@ document.addEventListener("click", event => {
     case "repeat-example": if (example) startExample(example.preset); return;
     case "close": closeModal(); return;
     case "open-device": navigate("device"); return;
+    case "app-version": openVersion("app"); return;
+    case "choose-app":
+    case "install-app": changeVersion("app", action === "install-app", id); return;
+    case "firmware": openVersion("firmware"); return;
+    case "choose-firmware":
+    case "install-firmware": changeVersion("firmware", action === "install-firmware", id); return;
     case "switch-device":
     case "rescan-devices":
     case "connect": openConnect(); return;
@@ -1442,6 +1609,13 @@ const exampleGroups = {
       { key: "unchanged", label: "手机还未切换网络", network: "different", open: () => askPhoneJoin(true) },
       { key: "joined", label: "设备已连接", open: showSetupComplete }
     ],
+    "版本更新": [
+      { key: "app_update", label: "有新版本 · 更新APP", open: () => openVersion("app") },
+      { key: "app_latest", label: "已是最新版本 · 回退APP", appVersion: appReleases[0].version, open: () => openVersion("app") },
+      { key: "firmware_update", label: "有新版本 · 更新固件", network: "unconfigured", open: () => openVersion("firmware") },
+      { key: "firmware_latest", label: "已是最新版本 · 回退固件", firmware: latestFirmware.version, open: () => openVersion("firmware") },
+      { key: "firmware_retry", label: "固件传输中断 · 重试", open: () => firmwareFailed(latestFirmware.version) }
+    ],
     "问题上报": [
       { key: "report", label: "上报问题 · 可提取日志", open: () => openIssueReport() },
       { key: "report_offline", label: "上报问题 · 未连接", network: "disconnected", open: () => openIssueReport() },
@@ -1529,9 +1703,10 @@ function startExample(preset) {
   state = initialState();
   const now = Date.now();
   const wifi = demoWifiNetworks[0].name;
+  if (preset.appVersion) state.appVersion = preset.appVersion;
   if (preset.network !== "disconnected") {
     state.device = {
-      id: defaultDeviceId, connected: true, health: preset.health || "normal",
+      id: defaultDeviceId, connected: true, health: preset.health || "normal", firmware: preset.firmware,
       wifi: preset.network === "unconfigured" ? "" : wifi,
       phoneWifi: preset.network === "unconfigured" ? defaultDeviceId : preset.network === "different" ? "" : wifi,
       online: !["offline", "unconfigured"].includes(preset.network)
