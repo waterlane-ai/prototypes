@@ -24,11 +24,12 @@
     <div class="spec-body" tabindex="0" role="region" aria-label="页面状态说明">
       <section id="spec-task" data-spec="task" aria-label="采集页状态">
         <h2>采集页</h2>
-        <p class="spec-intro">设备卡在上，采集卡在下。采集卡显示当前状态和下一步，弹窗留在手机屏幕内。</p>
+        <p class="spec-intro">采集卡只随设备连接状态切换。未连接时显示「连接设备」，连接后固定显示「把设备开关拨到 I」。</p>
         <dl class="spec-states">
           <div><dt>设备卡</dt><dd>显示设备编号、Wi-Fi 和存储卡状态。手机连接与设备联网分开显示。</dd></div>
-          <div><dt>开录条件</dt><dd>已连接设备、存储卡可用且首次教程已确认后即可开录。支持离线录制，设备联网后自动上传。</dd></div>
-          <div><dt>录制与保存</dt><dd>拨 I 开录，拨 O 停录。App 按设备事件计时，重启时暂停，恢复后继续。保存后可直接录下一段。</dd></div>
+          <div><dt>无采集任务</dt><dd>选择「无采集任务」查看预警。拨 I 后持续提醒停录，拨 O 后解除。在「任务安排」切换为「已安排任务」，页面自动更新。</dd></div>
+          <div><dt>开录条件</dt><dd>有任务、已连接设备、存储卡可用且首次教程已确认后可开录。支持离线录制，设备联网后自动上传。</dd></div>
+          <div><dt>录制与保存</dt><dd>拨 I 开录，拨 O 停录。页面顶部显示录制状态和时长。停录后可直接录下一段，上传进度在「记录」页查看。</dd></div>
           <div><dt>教程预览</dt><dd>常规预览使用浏览器摄像头。「采集提示演示」可直接查看教程示例画面、权限拒绝和打开失败。</dd></div>
         </dl>
       </section>
@@ -36,6 +37,7 @@
         <h2>记录页</h2>
         <p class="spec-intro">录像按日期分组，每段只显示一个当前状态。任务名、采集员、任务 ID、区域经理和子账号随任务卡吸顶，段数和筛选固定在下方。</p>
         <dl class="spec-states">
+          <div><dt>无采集任务</dt><dd>隐藏人员信息和历史录像。若本次连接期间有无任务录制，停录后仅提示段数，不计入任务记录。</dd></div>
           <div><dt>任务汇总</dt><dd>显示采集员归属和任务录像数量、录制时长、已确认有效时长。时长上限以任务配置为准。筛选只影响列表，标签单行排列，窄屏可横滑。</dd></div>
           <div><dt>录像进度</dt><dd>详情显示上传状态和质检进度。质检分为「待质检」「质检中」「质检完成」。提交申诉后显示申诉进度。</dd></div>
           <div><dt>同步与重试</dt><dd>待同步时在记录页顶部显示圆环，恢复后自动隐藏。列表保留最后确认的状态。设备自动重试和手机手动上传沿用同一个录像 ID。</dd></div>
@@ -62,6 +64,9 @@
   <div class="phone">
     <div class="phone-app">
       <div class="statusbar" aria-hidden="true"><span>9:41</span><span class="status-icons"><i></i><i></i><i></i></span></div>
+      <div id="unassigned-recording" role="alert" hidden>
+        <p>当前设备未安排采集任务，本次录制可能无法进行结算。<strong>请立即停止录制，</strong>联系区域经理或运营人员安排任务后再开录。</p>
+      </div>
       <div id="record-sync-indicator" class="record-sync-indicator" role="status" hidden>
         <span class="record-sync-ring" aria-hidden="true"></span><span>上传状态待同步</span>
       </div>

@@ -134,7 +134,7 @@ h1,h2,h3,p{margin:0}
 .section-head>span{color:var(--muted);white-space:nowrap}
 .page-title{font-size:30px;font-weight:705;letter-spacing:-1px;line-height:40px}
 .content>.page-title,.capture-heading{margin-inline:4px}
-.capture-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:3px}
+.capture-heading{min-height:42px;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:3px}
 .capture-heading .brand-mark{width:42px;height:42px;border-radius:12px}
 
 /* 图标与操作 */
@@ -153,7 +153,7 @@ h1,h2,h3,p{margin:0}
   --i-record:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' fill='none' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='4' fill='black'/%3E%3C/svg%3E");
 }
 :where(#screen) .device-info dt::before,.btn[data-action="connect"]::after,.nav-icon-slot,
-.record-symbol::before,.capture-state:has(.capture-timer) h3::before{
+.record-symbol::before,.capture-timer::before{
   content:"";display:block;width:18px;height:18px;flex:none;background:currentColor;
   -webkit-mask:var(--img) center/contain no-repeat;
   mask:var(--img) center/contain no-repeat;
@@ -240,16 +240,85 @@ h1,h2,h3,p{margin:0}
 .capture-state .capture-hint{font-size:14px;line-height:1.55;margin-top:6px}
 .capture-state .actions{margin-top:20px}
 .capture-state .btn{min-height:52px;font-size:16px;position:relative}
-.capture-state .capture-help{margin-top:9px;min-height:36px;font-size:13px;white-space:normal;text-align:left}
+.capture-device .capture-help{margin-bottom:6px;min-height:36px;font-size:13px;white-space:normal;text-align:left}
 .capture-state .capture-tutorial-help{margin-top:6px;font-size:13px;line-height:1.55}
 .capture-tutorial-help .link-btn{min-height:36px;font-size:inherit}
-.capture-state .capture-offline-tip{font-size:12px;line-height:1.55;margin-top:9px}
-.capture-blocked h3{color:#8a372d}
-.capture-state:has(.capture-timer) h3{display:flex;align-items:center;gap:8px}
-.capture-state:has(.capture-timer) h3:before{--img:var(--i-record);color:#ee4d55;width:23px;height:23px}
-.capture-state .capture-timer{display:flex;line-height:1.55;align-items:baseline;gap:8px;width:fit-content;font-size:13px;background:none;padding:0;margin-top:12px;font-weight:500;color:#53576e}
-.capture-timer strong{font:650 34px/1.15 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:-.9px;color:var(--ink);font-variant-numeric:tabular-nums}
-#screen .capture-blocked{background:#fff8f7;box-shadow:inset 0 0 0 1px #fbe1d9}
+.capture-device .device-note{font-size:12px;line-height:1.55;margin:-3px 0 10px}
+.capture-device .storage-warning{color:#a33820}
+.capture-timer{
+  display:flex;align-items:center;gap:7px;color:#ae2a24;background:#ffedea;
+  border-radius:20px;padding:6px 12px;font-size:13px;font-weight:600;
+}
+.capture-timer::before{--img:var(--i-record);width:16px;height:16px}
+.capture-timer strong{font-size:16px;font-weight:650;line-height:1.4;font-variant-numeric:tabular-nums}
+.capture-timer.interrupted{background:#fff0d9;color:#994407}
+.capture-timer.interrupted::before{--img:var(--warning-icon)}
+
+/* 无采集任务 */
+.phone{
+  --warning-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.24 4.25a2 2 0 0 1 3.52 0l8.05 14.23A2 2 0 0 1 20.05 21H3.95a2 2 0 0 1-1.76-2.52zM12 9v4.5M12 17h.01'/%3E%3C/svg%3E");
+}
+#screen .task-warning{
+  background:#fff5e8;border:1px solid #f1be8b;padding:18px;
+  box-shadow:0 4px 14px #9a430808;
+}
+.capture-device:has(.task-warning) .capture-device-heading{background:none;padding-block:14px 10px}
+.capture-device:has(.task-warning) .capture-device-heading::after{display:none}
+#screen .capture-device .task-warning{padding:12px 13px;margin-inline:-6px;border-radius:17px}
+#screen .capture-device .task-warning h3,.task-warning p strong{
+  display:flex;align-items:center;gap:8px;color:#963907;font-weight:670;text-wrap:balance;
+}
+#screen .capture-device .task-warning h3{font-size:clamp(14px,4.5cqw,16px);line-height:1.4;gap:6px}
+.task-warning h3::before,.task-warning p strong::before,#unassigned-recording::before{
+  content:"";flex:none;width:1.15em;height:1.15em;background:#cf570b;
+  -webkit-mask:var(--warning-icon) center/contain no-repeat;
+  mask:var(--warning-icon) center/contain no-repeat;
+}
+#screen .task-warning p{font-size:14px;line-height:1.65;color:#6a4021;text-wrap:balance}
+#screen .task-warning .capture-hint{margin-top:6px;font-size:13px;line-height:1.5;text-wrap:pretty}
+.task-warning p strong{font-size:clamp(15px,5.1cqw,21px);line-height:1.45;margin-bottom:9px}
+.capture-device .task-warning .preview-button{
+  background:#fafafa;border:1px solid #d6d7db;color:#484d59;font-size:13px;
+  position:relative;margin-top:10px;min-height:34px;padding:6px 13px;gap:5px;font-weight:540;
+}
+.preview-button::after{content:"";position:absolute;inset:-5px 0}
+.task-warning .preview-button:hover{background:#f0f1f4}
+.preview-button::before{
+  content:"";width:16px;height:16px;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23484d59' stroke-width='1.8'%3E%3Cpath d='M2 12S5 5 12 5s10 7 10 7-3 7-10 7S2 12 2 12Z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.tutorial-section.preview-only{padding-block:0}
+#unassigned-recording:not([hidden]){
+  display:flex;gap:10px;align-items:flex-start;flex:none;color:#fff;
+  padding:13px var(--gutter);background:#b12820;font-size:14px;line-height:1.6;
+}
+#unassigned-recording::before{width:21px;height:21px;background:#fff}
+#unassigned-recording strong{font-weight:740}
+.unassigned-count{padding:0 5px;color:#853c0a;font-size:13px;line-height:1.65;text-wrap:balance}
+@container phone (max-width:360px){
+  #screen .records-page .task-warning{padding:14px}
+  #screen .task-warning p{font-size:13px}
+  #unassigned-recording:not([hidden]){font-size:13px;gap:7px;padding-block:10px}
+}
+#screen:has(.capture-page){container-type:size}
+@container (max-height:750px){
+  .no-task .capture-device-heading::after{height:clamp(54px,100cqh - 568px,155px)}
+  .no-task .device-info div{min-height:37px;padding-block:6px}
+  .capture-device:has(.capture-help) .capture-device-heading::after{height:clamp(60px,100cqh - 622px,124px)}
+}
+@container (max-height:640px){
+  .capture-device:has(.device-note) .capture-device-heading::after{height:clamp(55px,100cqh - 525px,105px)}
+  .capture-device:has(.task-warning) .capture-device-heading{display:flex;min-height:48px;padding-block:7px}
+  .capture-device:has(.task-warning) .capture-device-heading h3{position:absolute;clip-path:inset(50%)}
+  .capture-device .task-warning .preview-button{position:absolute;top:7px;right:15px;margin:0}
+  #screen .capture-device .task-warning{padding:9px 10px}
+  .capture-device:has(.task-warning) .device-info div{min-height:33px;padding-block:3px}
+  #screen .capture-device .task-warning .capture-hint{font-size:12px;margin-top:4px}
+}
+@container (max-height:600px){
+  .no-task .capture-device-heading::after,.capture-device:has(.capture-help) .capture-device-heading::after{display:none}
+  .no-task .capture-device-heading,.capture-device:has(.capture-help) .capture-device-heading{padding-block:10px;background:linear-gradient(138deg,#e5eaf9,#e0e2f3)}
+}
 
 /* 设备页 */
 .device-identity{min-width:0}
@@ -697,7 +766,6 @@ p.firmware-latest{margin:16px 0;font-weight:550;text-align:center}
 }
 @media(max-height:630px){
   .capture-device-heading:after{height:86px}
-  .capture-state .capture-offline-tip{margin-top:3px}
   .capture-state .capture-tutorial-help{margin-top:2px}
   #screen .capture-state{padding-block:12px}
   .capture-state .actions{margin-top:9px}
