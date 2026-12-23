@@ -279,13 +279,6 @@ function deviceNetworkBadge() {
   const color = online ? "good" : connected ? "wait" : "";
   return `<span class="badge network-state ${color}"><i class="dot" aria-hidden="true"></i>${label}</span>`;
 }
-function renderTaskWarning() {
-  return `<aside class="task-warning" aria-labelledby="task-warning-title">
-      <h3 id="task-warning-title">当前无采集任务，请勿开始录制</h3>
-      <p class="capture-hint">请联系区域经理或运营人员为本设备安排任务，分配后会自动更新。无采集任务期间录制的数据不会计入任务记录，且可能无法进行结算。</p>
-      ${btn("实时预览", "live-preview", "secondary preview-button", 'aria-haspopup="dialog"')}
-    </aside>`;
-}
 function renderCaptureDevice() {
   const { id: deviceId, connected, wifi } = state.device;
   const online = connected && networkReady();
@@ -297,7 +290,6 @@ function renderCaptureDevice() {
     ? ["让手机同网", "join-phone"] : ["去配网", "wifi-setup"];
   return `<section class="card capture-device" aria-labelledby="capture-device-title">
       <div class="row capture-device-heading"><h3 id="capture-device-title">设备</h3><p>${phoneStatus}</p></div>
-      ${connected && hasNoTask() && !state.recording ? renderTaskWarning() : ""}
       <dl class="device-info">
         <div><dt>双目设备编号</dt><dd>${connected ? `<strong class="capture-device-id">${deviceId}</strong>` : "待识别"}</dd></div>
         <div><dt>设备 Wi-Fi</dt><dd class="device-wifi">
@@ -356,26 +348,36 @@ function renderRecordingStatus() {
     <strong id="timer" aria-label="已录时长">${duration(recordingSeconds())}</strong>
   </div>`;
 }
-function renderCaptureInstructions() {
-  if (!state.device.connected) return `
-    <h3 id="capture-state-title">连接设备</h3>
-    <p class="capture-hint">先给设备接上电源，再点下方按钮。</p>
-    <div class="actions">${btn("连接设备", "connect")}</div>`;
-  return `
-    <h3 id="capture-state-title">把设备开关拨到 I</h3>
-    <p class="capture-hint">拨到 I 开始录制，拨回 O 停止录制。</p>
-    <p class="capture-tutorial-help">不知道怎么操作？ <button type="button" class="link-btn" data-action="view-tutorial">查看教程</button></p>`;
+function renderCaptureState() {
+  const { connected } = state.device;
+  const warn = connected && hasNoTask();
+  let content;
+  if (!connected) {
+    content = `
+      <h3 id="capture-state-title">连接设备</h3>
+      <p class="capture-hint">先给设备接上电源，再点下方按钮。</p>
+      <div class="actions">${btn("连接设备", "connect")}</div>`;
+  } else if (warn) {
+    content = `
+      <h3 id="capture-state-title"><span>当前无采集任务，<wbr>请勿开始录制</span></h3>
+      <p class="capture-hint">请联系区域经理或运营人员为本设备安排任务，分配后会自动更新。无采集任务期间录制的数据不会计入任务记录，且可能无法进行结算。</p>
+      ${state.recording ? "" : btn("实时预览", "live-preview", "secondary preview-button", 'aria-haspopup="dialog"')}`;
+  } else {
+    content = `
+      <h3 id="capture-state-title">把设备开关拨到 I</h3>
+      <p class="capture-hint">拨到 I 开始录制，拨回 O 停止录制。</p>
+      <p class="capture-tutorial-help">不知道怎么操作？ <button type="button" class="link-btn" data-action="view-tutorial">查看教程</button></p>`;
+  }
+  return `<section class="card capture-state${warn ? " task-warning" : ""}" aria-labelledby="capture-state-title">${content}</section>`;
 }
 function renderTask() {
-  return `<div class="content capture-page${hasNoTask() ? " no-task" : ""}">
+  return `<div class="content capture-page">
       <header class="capture-heading">
         <h2 class="page-title">采集</h2>
         ${renderRecordingStatus()}
       </header>
       ${renderCaptureDevice()}
-      <section class="card capture-state" aria-labelledby="capture-state-title">
-        ${renderCaptureInstructions()}
-      </section>
+      ${renderCaptureState()}
     </div>`;
 }
 function belongsToActiveTask(record) {

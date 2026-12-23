@@ -272,13 +272,11 @@ h1,h2,h3,p{margin:0}
   background:#fff5e8;border:1px solid #f1be8b;padding:18px;
   box-shadow:0 4px 14px #9a430808;
 }
-.capture-device:has(.task-warning) .capture-device-heading{background:none;padding-block:14px 10px}
-.capture-device:has(.task-warning) .capture-device-heading::after{display:none}
-#screen .capture-device .task-warning{padding:12px 13px;margin-inline:-6px;border-radius:17px}
-#screen .capture-device .task-warning h3,.task-warning p strong{
+#screen .capture-state.task-warning{padding:14px 18px}
+#screen .capture-state.task-warning h3,.task-warning p strong{
   display:flex;align-items:center;gap:8px;color:#963907;font-weight:670;text-wrap:balance;
 }
-#screen .capture-device .task-warning h3{font-size:clamp(14px,4.5cqw,16px);line-height:1.4;gap:6px}
+#screen .capture-state.task-warning h3{font-size:clamp(14px,4.5cqw,16px);line-height:1.4;gap:6px;word-break:keep-all}
 .task-warning h3::before,.task-warning p strong::before,#unassigned-recording::before{
   content:"";flex:none;width:1.15em;height:1.15em;background:#cf570b;
   -webkit-mask:var(--warning-icon) center/contain no-repeat;
@@ -287,7 +285,7 @@ h1,h2,h3,p{margin:0}
 #screen .task-warning p{font-size:14px;line-height:1.65;color:#6a4021;text-wrap:balance}
 #screen .task-warning .capture-hint{margin-top:6px;font-size:13px;line-height:1.5;text-wrap:pretty}
 .task-warning p strong{font-size:clamp(15px,5.1cqw,21px);line-height:1.45;margin-bottom:9px}
-.capture-device .task-warning .preview-button{
+.capture-state.task-warning .preview-button{
   background:#fafafa;border:1px solid #d6d7db;color:#484d59;font-size:13px;
   position:relative;margin-top:10px;min-height:34px;padding:6px 13px;gap:5px;font-weight:540;
 }
@@ -312,22 +310,25 @@ h1,h2,h3,p{margin:0}
 }
 #screen:has(.capture-page){container-type:size}
 @container (max-height:750px){
-  .no-task .capture-device-heading::after{height:clamp(54px,100cqh - 568px,155px)}
-  .no-task .device-info div{min-height:37px;padding-block:6px}
   .capture-device:has(.capture-help) .capture-device-heading::after{height:clamp(60px,100cqh - 622px,124px)}
+}
+@container (max-height:690px){
+  #screen .capture-state.task-warning{
+    display:grid;grid-template-columns:1fr auto;align-items:center;
+    column-gap:8px;padding:9px 12px;
+  }
+  #screen .capture-state.task-warning .capture-hint{grid-column:1/-1;font-size:12px;margin-top:4px}
+  .capture-state.task-warning .preview-button{grid-area:1/2;margin:0;padding-inline:9px;font-size:12px}
+}
+@container (max-height:690px) and (max-width:300px){
+  .capture-state.task-warning .preview-button::before{display:none}
 }
 @container (max-height:640px){
   .capture-device:has(.device-note) .capture-device-heading::after{height:clamp(55px,100cqh - 525px,105px)}
-  .capture-device:has(.task-warning) .capture-device-heading{display:flex;min-height:48px;padding-block:7px}
-  .capture-device:has(.task-warning) .capture-device-heading h3{position:absolute;clip-path:inset(50%)}
-  .capture-device .task-warning .preview-button{position:absolute;top:7px;right:15px;margin:0}
-  #screen .capture-device .task-warning{padding:9px 10px}
-  .capture-device:has(.task-warning) .device-info div{min-height:33px;padding-block:3px}
-  #screen .capture-device .task-warning .capture-hint{font-size:12px;margin-top:4px}
 }
 @container (max-height:600px){
-  .no-task .capture-device-heading::after,.capture-device:has(.capture-help) .capture-device-heading::after{display:none}
-  .no-task .capture-device-heading,.capture-device:has(.capture-help) .capture-device-heading{padding-block:10px;background:linear-gradient(138deg,#e5eaf9,#e0e2f3)}
+  .capture-device:has(.capture-help) .capture-device-heading::after{display:none}
+  .capture-device:has(.capture-help) .capture-device-heading{padding-block:10px;background:linear-gradient(138deg,#e5eaf9,#e0e2f3)}
 }
 
 /* 设备页 */
@@ -814,7 +815,7 @@ p.firmware-latest{margin:16px 0;font-weight:550;text-align:center}
     <div class="spec-body" tabindex="0" role="region" aria-label="页面状态说明">
       <section id="spec-task" data-spec="task" aria-label="采集页状态">
         <h2>采集页</h2>
-        <p class="spec-intro">采集卡只随设备连接状态切换。未连接时显示「连接设备」，连接后固定显示「把设备开关拨到 I」。</p>
+        <p class="spec-intro">下方采集卡在未连接时显示「连接设备」。连接后，有任务时显示「把设备开关拨到 I」，无任务时显示预警和「实时预览」。</p>
         <dl class="spec-states">
           <div><dt>设备卡</dt><dd>显示设备编号、Wi-Fi 和存储卡状态。手机连接与设备联网分开显示。</dd></div>
           <div><dt>无采集任务</dt><dd>选择「无采集任务」查看预警。拨 I 后持续提醒停录，拨 O 后解除。在「任务安排」切换为「已安排任务」，页面自动更新。</dd></div>
@@ -1159,13 +1160,6 @@ function deviceNetworkBadge() {
   const color = online ? "good" : connected ? "wait" : "";
   return `<span class="badge network-state ${color}"><i class="dot" aria-hidden="true"></i>${label}</span>`;
 }
-function renderTaskWarning() {
-  return `<aside class="task-warning" aria-labelledby="task-warning-title">
-      <h3 id="task-warning-title">当前无采集任务，请勿开始录制</h3>
-      <p class="capture-hint">请联系区域经理或运营人员为本设备安排任务，分配后会自动更新。无采集任务期间录制的数据不会计入任务记录，且可能无法进行结算。</p>
-      ${btn("实时预览", "live-preview", "secondary preview-button", 'aria-haspopup="dialog"')}
-    </aside>`;
-}
 function renderCaptureDevice() {
   const { id: deviceId, connected, wifi } = state.device;
   const online = connected && networkReady();
@@ -1177,7 +1171,6 @@ function renderCaptureDevice() {
     ? ["让手机同网", "join-phone"] : ["去配网", "wifi-setup"];
   return `<section class="card capture-device" aria-labelledby="capture-device-title">
       <div class="row capture-device-heading"><h3 id="capture-device-title">设备</h3><p>${phoneStatus}</p></div>
-      ${connected && hasNoTask() && !state.recording ? renderTaskWarning() : ""}
       <dl class="device-info">
         <div><dt>双目设备编号</dt><dd>${connected ? `<strong class="capture-device-id">${deviceId}</strong>` : "待识别"}</dd></div>
         <div><dt>设备 Wi-Fi</dt><dd class="device-wifi">
@@ -1236,26 +1229,36 @@ function renderRecordingStatus() {
     <strong id="timer" aria-label="已录时长">${duration(recordingSeconds())}</strong>
   </div>`;
 }
-function renderCaptureInstructions() {
-  if (!state.device.connected) return `
-    <h3 id="capture-state-title">连接设备</h3>
-    <p class="capture-hint">先给设备接上电源，再点下方按钮。</p>
-    <div class="actions">${btn("连接设备", "connect")}</div>`;
-  return `
-    <h3 id="capture-state-title">把设备开关拨到 I</h3>
-    <p class="capture-hint">拨到 I 开始录制，拨回 O 停止录制。</p>
-    <p class="capture-tutorial-help">不知道怎么操作？ <button type="button" class="link-btn" data-action="view-tutorial">查看教程</button></p>`;
+function renderCaptureState() {
+  const { connected } = state.device;
+  const warn = connected && hasNoTask();
+  let content;
+  if (!connected) {
+    content = `
+      <h3 id="capture-state-title">连接设备</h3>
+      <p class="capture-hint">先给设备接上电源，再点下方按钮。</p>
+      <div class="actions">${btn("连接设备", "connect")}</div>`;
+  } else if (warn) {
+    content = `
+      <h3 id="capture-state-title"><span>当前无采集任务，<wbr>请勿开始录制</span></h3>
+      <p class="capture-hint">请联系区域经理或运营人员为本设备安排任务，分配后会自动更新。无采集任务期间录制的数据不会计入任务记录，且可能无法进行结算。</p>
+      ${state.recording ? "" : btn("实时预览", "live-preview", "secondary preview-button", 'aria-haspopup="dialog"')}`;
+  } else {
+    content = `
+      <h3 id="capture-state-title">把设备开关拨到 I</h3>
+      <p class="capture-hint">拨到 I 开始录制，拨回 O 停止录制。</p>
+      <p class="capture-tutorial-help">不知道怎么操作？ <button type="button" class="link-btn" data-action="view-tutorial">查看教程</button></p>`;
+  }
+  return `<section class="card capture-state${warn ? " task-warning" : ""}" aria-labelledby="capture-state-title">${content}</section>`;
 }
 function renderTask() {
-  return `<div class="content capture-page${hasNoTask() ? " no-task" : ""}">
+  return `<div class="content capture-page">
       <header class="capture-heading">
         <h2 class="page-title">采集</h2>
         ${renderRecordingStatus()}
       </header>
       ${renderCaptureDevice()}
-      <section class="card capture-state" aria-labelledby="capture-state-title">
-        ${renderCaptureInstructions()}
-      </section>
+      ${renderCaptureState()}
     </div>`;
 }
 function belongsToActiveTask(record) {
