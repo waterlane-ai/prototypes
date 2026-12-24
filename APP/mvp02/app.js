@@ -117,6 +117,10 @@ function hasNoTask() {
   return state.device.taskId === null;
 }
 
+function canViewTaskRecords() {
+  return state.device.connected && !hasNoTask();
+}
+
 function save() {
   // Presets are temporary. Only the regular walkthrough owns browser storage.
   if (example) return;
@@ -387,14 +391,19 @@ function belongsToActiveTask(record) {
 function taskRecord(id) {
   return state.records.find(record => record.id === id && belongsToActiveTask(record));
 }
-function renderData() {
-  if (hasNoTask()) return `<div class="content records-page">
+function renderRecordNotice() {
+  const { connected } = state.device;
+  const message = connected
+    ? '<strong>当前无采集任务。</strong>未安排任务时录制的数据不会显示在此处，且可能无法进行结算，请联系区域经理或运营人员安排任务。'
+    : '<strong>当前未连接设备。</strong>请先到<button type="button" class="link-btn" data-nav="task" aria-label="前往采集页">「采集」</button>页连接设备。';
+  return `<div class="content records-page">
     <h2 class="page-title">记录</h2>
-    <section class="card task-warning">
-      <p><strong>当前无采集任务。</strong>未安排任务时录制的数据不会显示在此处，且可能无法进行结算，请联系区域经理或运营人员安排任务。</p>
-    </section>
-    ${unassignedCount ? `<p class="unassigned-count" role="status">刚才检测到设备完成 ${unassignedCount} 段未关联任务的录制，暂无法计入结算，请联系区域经理或运营人员确认。</p>` : ""}
+    <section class="card task-warning"><p>${message}</p></section>
+    ${connected && unassignedCount ? `<p class="unassigned-count" role="status">刚才检测到设备完成 ${unassignedCount} 段未关联任务的录制，暂无法计入结算，请联系区域经理或运营人员确认。</p>` : ""}
   </div>`;
+}
+function renderData() {
+  if (!canViewTaskRecords()) return renderRecordNotice();
   const taskRecords = state.records.filter(belongsToActiveTask);
   let recordedSeconds = 0;
   let effectiveNs = 0;
@@ -573,13 +582,14 @@ function render() {
   const focusId = oldFocus?.id;
   const action = oldFocus?.dataset.action;
   const item = oldFocus?.dataset.id;
-  const filterScroll = page === "data" ? screen.querySelector(".filter")?.scrollLeft : 0;
+  const showingRecords = page === "data" && canViewTaskRecords();
+  const filterScroll = showingRecords ? screen.querySelector(".filter")?.scrollLeft : 0;
   const model = String(state.device.model || state.device.deviceModel || deviceModel).normalize("NFKC").trim();
   const isEgoLite = /^(?:stream[\s_-]*)?ego[\s_-]*lite(?:[\s_-]*双目)?$/i.test(model);
   screen.dataset.deviceArt = state.device.connected && isEgoLite ? "ego-lite" : "b2";
   unassignedAlert.hidden = state.recording?.task !== null;
   screen.innerHTML = renders[page]();
-  recordSyncIndicator.hidden = page !== "data" || !state.records.some(record =>
+  recordSyncIndicator.hidden = !showingRecords || !state.records.some(record =>
     belongsToActiveTask(record) && uploadNeedsSync(uploadView(record)));
   if (filterScroll) screen.querySelector(".filter").scrollLeft = filterScroll;
   renderSimulation();
@@ -1588,9 +1598,10 @@ function tick() {
 
 // Each preset feeds the regular screen and dialog renderers. Only the sidebar
 // contains the selectors, and only the temporary sample is held at a given step.
+const disconnectedExample = { key: "disconnected", label: "未连接设备", network: "disconnected" };
 const noTaskExample = { key: "no_task", label: "无采集任务", noTask: true };
 const connectionExamples = [
-  { key: "disconnected", label: "未连接设备", network: "disconnected" },
+  disconnectedExample,
   noTaskExample,
   { key: "unconfigured", label: "已识别，未配网", network: "unconfigured" },
   { key: "offline", label: "设备离线", network: "offline" },
@@ -1606,7 +1617,7 @@ const recordingExamples = [
 ];
 const exampleGroups = {
   data: {
-    "任务安排": [noTaskExample],
+    "设备与任务": [disconnectedExample, noTaskExample],
     "质检": [
       { key: "queued", label: "待质检", qc: "queued" },
       { key: "processing", label: "质检中", qc: "processing" },
@@ -1685,7 +1696,7 @@ function examplesForPage() {
 }
 function examplePicker() {
   const records = page === "data";
-  const showRecord = records && !hasNoTask();
+  const showRecord = records && canViewTaskRecords();
   const id = records ? "record-demo-stage" : "device-demo-stage";
   const current = hasNoTask() ? (example?.preset.noTask ? noTaskExample : null)
     : example?.page === page && !example.preset.noTask ? example.preset : null;
@@ -1783,7 +1794,7 @@ function startExample(preset) {
   }
   const sample = state.records[0];
   // A single sample also makes the task's "待确认" total and the empty filter reproducible.
-  if (page === "data" && !preset.noTask) {
+  if (page === "data" && canViewTaskRecords()) {
     state.records = [sample];
     setupRecordExample(sample, preset, now);
   } else if (preset.saved) {

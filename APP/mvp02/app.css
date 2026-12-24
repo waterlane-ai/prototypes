@@ -275,6 +275,7 @@ h1,h2,h3,p{margin:0}
 #screen .task-warning p{font-size:14px;line-height:1.65;color:#6a4021;text-wrap:balance}
 #screen .task-warning .capture-hint{margin-top:6px;font-size:13px;line-height:1.5;text-wrap:pretty}
 .task-warning p strong{font-size:clamp(15px,5.1cqw,21px);line-height:1.45;margin-bottom:9px}
+.records-page .task-warning .link-btn{font-size:inherit;font-weight:600;color:var(--accent-ink);padding:0;min-height:24px}
 .capture-state.task-warning .preview-button{
   background:#fafafa;border:1px solid #d6d7db;color:#484d59;font-size:13px;
   position:relative;margin-top:10px;min-height:34px;padding:6px 13px;gap:5px;font-weight:540;
