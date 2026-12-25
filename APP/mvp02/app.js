@@ -3,8 +3,12 @@
 const activeTask = { id: "TC-0241", name: "桌面物品整理", effectiveLimitMinutes: 10 };
 const names = { task: "采集", data: "记录", device: "设备" };
 const statusMeta = {
-  waiting: ["待上传", "wait"], uploading: ["上传中", "process"], interrupted: ["上传中断", "wait"],
-  failed: ["上传异常", "error"], complete: ["上传成功", "good"], pending: ["状态待同步", "sync"]
+  waiting: ["等待上传", "wait"], uploading: ["上传中", "process"],
+  complete: ["上传完成", "good"], failed: ["上传失败", "error"]
+};
+const uploadFailures = {
+  network: { type: "网络环境异常", message: "由于网络异常导致上传失败，待网络稳定后可以重新上传。" },
+  damaged: { type: "视频文件损坏", message: "由于视频本身损坏无法上传视频，须重录，上段视频失效。" }
 };
 const reviewStages = {
   waiting: ["待质检", "wait"],
@@ -88,7 +92,7 @@ function initialState() {
       { ...unreviewedSample },
       { id: "R-1038", task: activeTask.id, status: "complete", duration: 58, size: 74, progress: 100, date: 1796606400000 },
       { id: "R-1037", task: activeTask.id, status: "complete", duration: 42, size: 57, progress: 100, date: 1796517600000 },
-      { id: "R-1036", task: activeTask.id, status: "failed", duration: 36, size: 48, progress: 45, date: 1796514000000 }
+      { id: "R-1036", task: activeTask.id, status: "failed", uploadFailure: uploadFailures.network, duration: 36, size: 48, progress: 45, date: 1796514000000 }
     ]
   };
 }
@@ -146,34 +150,42 @@ function canSyncUpload(record) {
 }
 function rememberUploadStatus(record, now = Date.now()) {
   const last = record.lastUploadStatus;
-  if (canSyncUpload(record) && (record.status !== last?.status || !Number.isFinite(last?.updatedAt))) {
-    record.lastUploadStatus = { status: record.status, updatedAt: now };
+  const failure = record.uploadFailure;
+  if (canSyncUpload(record) && (record.status !== last?.status || !Number.isFinite(last?.updatedAt)
+    || failure?.type !== last?.uploadFailure?.type || failure?.message !== last?.uploadFailure?.message)) {
+    record.lastUploadStatus = { status: record.status, updatedAt: now, uploadFailure: failure };
     return true;
   }
   return false;
 }
-function setUploadStatus(record, status, now = Date.now()) {
+function setUploadStatus(record, status, now = Date.now(), failure) {
   delete record.holdExample;
+  delete record.verifyAt;
+  if (status === "failed") record.uploadFailure = failure;
+  else delete record.uploadFailure;
   record.status = status;
   rememberUploadStatus(record, now);
+}
+function canRetryUpload(record) {
+  return record?.status === "failed" && record.uploadFailure?.type === uploadFailures.network.type && canSyncUpload(record);
 }
 function uploadView(record) {
   const fresh = canSyncUpload(record);
   const last = fresh ? record : record.lastUploadStatus;
-  const category = last?.status === "verifying" ? "uploading" : last?.status;
-  const status = (fresh || Number.isFinite(last?.updatedAt)) && Object.hasOwn(statusMeta, category)
-    ? category : "pending";
-  return { status, fresh, last };
+  const status = (fresh || Number.isFinite(last?.updatedAt)) && Object.hasOwn(statusMeta, last.status)
+    ? last.status : null;
+  return { status, fresh, last, failure: status === "failed" ? last.uploadFailure : null };
 }
 function uploadNeedsSync({ status, fresh }) {
-  return status === "pending" || !fresh;
+  return !status || !fresh;
 }
 function recordStatusBadge([label, color]) {
   return `<span class="badge record-status ${color}"><i class="dot" aria-hidden="true"></i>${label}</span>`;
 }
 function recordDetailUploadStatus({ status, fresh, last }) {
-  return recordStatusBadge(statusMeta[status]) + (!fresh && status !== "pending"
-    ? `<small class="upload-last-sync"><strong>${statusMeta.pending[0]}</strong>上次更新 ${stampFormat.format(last.updatedAt)}</small>` : "");
+  if (!status) return recordStatusBadge(["状态待同步", "sync"]);
+  return recordStatusBadge(statusMeta[status]) + (!fresh
+    ? `<small class="upload-last-sync"><strong>状态待同步</strong>上次更新 ${stampFormat.format(last.updatedAt)}</small>` : "");
 }
 function recordQc(record) {
   const receipt = record.qcReceipt ?? sampleQcReceipts[record.id];
@@ -191,13 +203,7 @@ function recordProgress(record) {
   const upload = uploadView(record);
   const qc = recordQc(record);
   const appeal = record.appeal && qc.outcome === "不通过" ? ["申诉中", "process"] : null;
-  let current = upload.status === "pending" ? null : statusMeta[upload.status];
-  if (qc.outcome) {
-    current = qc.outcome === "通过" ? ["质检通过", "good"] : ["质检不通过", "error"];
-  } else if (upload.status === "complete" || qc.review === reviewStages.processing) {
-    current = qc.review;
-  }
-  return { upload, qc, appeal, current: appeal || current };
+  return { upload, qc, appeal };
 }
 function appealDeadline(qc) {
   if (qc.outcome !== "不通过") return null;
@@ -415,9 +421,7 @@ function renderData() {
     effectiveNs += accepted;
     confirmedCount++;
   }
-  const filters = [["all", "全部"], ...Object.entries(statusMeta)
-    .filter(([status]) => status !== "pending")
-    .map(([status, [label]]) => [status, label])];
+  const filters = [["all", "全部"], ...Object.entries(statusMeta).map(([status, [label]]) => [status, label])];
   const records = taskRecords.filter(record => statusFilter === "all" || statusFilter === uploadView(record).status)
     .sort((a, b) => b.date - a.date);
   const days = new Map();
@@ -464,10 +468,14 @@ function renderData() {
           ${days.size ? Array.from(days, ([date, items]) => `<section class="data-day" aria-label="${date}">
             <h3>${date}</h3><div class="records">
               ${items.map(record => {
-                const { current, qc } = recordProgress(record);
+                const { upload, qc, appeal } = recordProgress(record);
+                const review = qc.outcome ? [`质检${qc.outcome}`, qc.outcome === "通过" ? "good" : "error"] : qc.review;
                 return `<button class="card record" data-action="record-details" data-id="${record.id}">
                   <div class="row"><span class="record-symbol" aria-hidden="true"></span><div class="record-title"><h3>${timeFormat.format(record.date)}</h3><small>录制时长 ${duration(record.duration)}</small><small>有效时长 ${qc.effective}</small></div>
-                    <div class="record-current-status">${current ? recordStatusBadge(current) : ""}</div></div>
+                    <div class="record-current-status">
+                      ${upload.status ? recordStatusBadge(statusMeta[upload.status]) : ""}
+                      ${recordStatusBadge(appeal || review)}
+                    </div></div>
                 </button>`;
               }).join("")}
             </div>
@@ -499,7 +507,7 @@ function deviceSimulation() {
       ${recording ? `${btn("拨到 O · 停止录制", "stop", "secondary")}
         ${interrupted ? btn("模拟恢复录制", "resume-recording", "secondary") : btn("模拟设备重启", "restart-device", "secondary")}` : btn("拨到 I · 开始录制", "start", "secondary", needsTutorial || storage.hint ? "disabled" : "")}
       ${needsTutorial ? btn("先完成首次采集教程", "view-tutorial", "secondary") : ""}
-      ${uploading ? btn("模拟上传异常", "fail-upload", "secondary", `data-id="${uploading.id}"`) : ""}
+      ${uploading ? btn("模拟上传失败", "fail-upload", "secondary", `data-id="${uploading.id}"`) : ""}
     </div>
   </section>`;
 }
@@ -1077,15 +1085,17 @@ const issueTypes = [
   ["connection", "连接或配网"],
   ["power", "设备无法开机"],
   ["capture", "录制异常"],
-  ["upload", "上传异常"],
+  ["upload", "上传失败"],
   ["other", "其他问题"]
 ];
 function openIssueReport(source = "device", recording = null) {
   const restartAt = source === "capture" ? recording?.restarts?.at(-1)?.at : null;
   const startedAt = recording?.date ?? recording?.started;
   const linkedDevice = recording ? recordingDeviceId(recording) : state.device.connected ? state.device.id : "";
+  const failure = source === "upload" ? uploadView(recording).failure : null;
   issueContext = {
     source, device: linkedDevice, recordingId: recording?.id ?? null,
+    uploadFailure: failure,
     recordingStartedAt: startedAt ?? null, eventAt: restartAt ?? null
   };
   const availableRecordings = state.records.filter(record => belongsToActiveTask(record) && (!linkedDevice || recordingDeviceId(record) === linkedDevice))
@@ -1097,7 +1107,7 @@ function openIssueReport(source = "device", recording = null) {
         ${issueContext.recordingId ? `<div><dt>关联录像</dt><dd>${issueContext.recordingId}</dd></div>` : ""}
         ${startedAt != null ? `<div><dt>录制时间</dt><dd>${stampFormat.format(startedAt)}</dd></div>` : ""}
         ${restartAt != null ? `<div><dt>设备重启</dt><dd>${stampFormat.format(restartAt)}</dd></div>` : ""}
-        ${source === "upload" ? '<div><dt>上传状态</dt><dd>上传异常</dd></div>' : ""}
+        ${failure ? `<div><dt>上传状态</dt><dd>上传失败 · ${escapeText(failure.type)}</dd></div>` : ""}
       </dl>
       ${!linkedDevice ? '<label>机背编号（可选）<input name="device-label" placeholder="例如 GILABS-0724" maxlength="40"></label>' : ""}
       <label>问题类型<select name="issue-type">
@@ -1173,6 +1183,20 @@ function recordProgressContent(record) {
     ${appeal ? `<div class="record-stage"><dt>申诉</dt><dd>${recordStatusBadge(appeal)}
       <p class="record-stage-note">已提交申诉，等待平台复核。</p></dd></div>` : ""}`;
 }
+function uploadFailureActions(record) {
+  const { failure } = uploadView(record);
+  if (!failure) return "";
+  const disabled = canRetryUpload(record) ? "" : "disabled";
+  return `<div class="actions">
+    <p class="upload-failure"><strong class="qc-fail">${escapeText(failure.type)}</strong><br>${escapeText(failure.message)}</p>
+    ${failure.type === uploadFailures.network.type ? `
+      ${btn("等待网络连接后自动上传", "wait-device-retry", "secondary", `data-id="${record.id}" ${disabled}`)}
+      ${btn("手动上传", "pick-local-video", "primary", disabled)}
+      <input type="file" id="local-video" accept="video/*,.mp4,.mov,.m4v,.webm,.mkv,.avi,.3gp" aria-label="从本地文件或相册选择视频" hidden>
+      <p id="local-video-error" role="alert" hidden></p>` : ""}
+    <button type="button" class="link-btn" data-action="report-upload" data-id="${record.id}">问题上报<span aria-hidden="true"> ›</span></button>
+  </div>`;
+}
 function recordDetailContent(record) {
   return `<dl class="device-info"><div><dt>录像编号</dt><dd>${record.id}</dd></div>
     <div><dt>设备</dt><dd>${escapeText(recordingDeviceId(record))}</dd></div><div><dt>开始时间</dt><dd>${dayFormat.format(record.date)} ${timeFormat.format(record.date)}</dd></div>
@@ -1184,13 +1208,7 @@ function recordDetailContent(record) {
     </section>
     ${recordRestartDetails(record)}
     <section class="detail-qc" aria-labelledby="detail-qc-title"><h3 id="detail-qc-title">质检详情</h3><div id="detail-qc">${qcDetails(record)}</div></section>
-    ${canSyncUpload(record) && record.status === "failed" ? `<div class="actions">
-      ${btn("等待设备自动重试", "wait-device-retry", "secondary", `data-id="${record.id}"`)}
-      ${btn("手动上传", "pick-local-video", "primary")}
-      <button type="button" class="link-btn" data-action="report-upload" data-id="${record.id}">上报上传问题 ›</button>
-      <input type="file" id="local-video" accept="video/*,.mp4,.mov,.m4v,.webm,.mkv,.avi,.3gp" aria-label="从本地文件或相册选择视频" hidden>
-      <p id="local-video-error" role="alert" hidden></p>
-    </div>` : ""}`;
+    ${uploadFailureActions(record)}`;
 }
 function openAppeal(record) {
   const deadline = appealDeadline(recordQc(record));
@@ -1228,10 +1246,10 @@ function toggleOnline(online) {
   const now = Date.now();
   for (const record of state.records) {
     if (recordingDeviceId(record) !== state.device.id) continue;
-    if (online && ["waiting", "interrupted"].includes(record.status) && (record.retryAt ?? 0) <= now) {
+    if (online && record.status === "waiting" && (record.retryAt ?? 0) <= now) {
       beginUpload(record, "device", now);
     } else if (!online && record.status === "uploading" && record.uploadSource !== "phone") {
-      setUploadStatus(record, "interrupted", now);
+      setUploadStatus(record, "failed", now, uploadFailures.network);
     }
   }
 }
@@ -1371,7 +1389,7 @@ document.addEventListener("click", event => {
     case "fail-upload": {
       const record = taskRecord(id);
       if (record?.status !== "uploading" || record.uploadSource === "phone") return;
-      setUploadStatus(record, "failed");
+      setUploadStatus(record, "failed", Date.now(), uploadFailures.network);
       break;
     }
     case "report-device": openIssueReport(); return;
@@ -1397,9 +1415,9 @@ document.addEventListener("click", event => {
       return;
     case "wait-device-retry": {
       const record = taskRecord(id);
-      if (record?.status !== "failed" || !canSyncUpload(record)) return;
+      if (!canRetryUpload(record)) return;
       const now = Date.now();
-      record.retryAt = now + 2500;
+      record.retryAt = networkReady(recordingDevice(record)) ? now + 2500 : now;
       setUploadStatus(record, "waiting", now);
       modal("录像详情", recordDetailContent(record), id);
       break;
@@ -1475,7 +1493,7 @@ document.addEventListener("change", event => {
     const input = event.target;
     const file = input.files[0];
     const record = taskRecord(sheet.dataset.record);
-    if (!file || record?.status !== "failed" || !canSyncUpload(record)) return;
+    if (!file || !canRetryUpload(record)) return;
     const video = file.type.startsWith("video/") || /[.](mp4|mov|m4v|webm|mkv|avi|3gp)$/i.test(file.name);
     if (!video || !file.size) {
       showInvalidVideo();
@@ -1560,22 +1578,18 @@ function tick() {
       beginUpload(record, "device", now);
       updating = true;
       changed.add(record.id);
-    } else if (record.status === "uploading") {
-      record.uploadStarted ??= now - record.progress * 85;
-      record.progress = Math.min(100, Math.max(record.progress, Math.floor((now - record.uploadStarted) / 85)));
-      if (record.progress === 100) {
-        setUploadStatus(record, "verifying", now);
-        record.verifyAt = now + 2500;
-        changed.add(record.id);
-      }
-      updating = true;
-    } else if (record.status === "verifying" && now >= record.verifyAt) {
+    } else if (record.status === "uploading" && record.verifyAt) {
+      if (now < record.verifyAt) continue;
       setUploadStatus(record, "complete", now);
-      delete record.verifyAt;
       record.qcReceipt = { qc_status: "queued" };
       record.qcStartAt = now + 2500;
       updating = true;
       changed.add(record.id);
+    } else if (record.status === "uploading") {
+      record.uploadStarted ??= now - record.progress * 85;
+      record.progress = Math.min(100, Math.max(record.progress, Math.floor((now - record.uploadStarted) / 85)));
+      if (record.progress === 100) record.verifyAt = now + 2500;
+      updating = true;
     } else if (record.status === "complete" && now >= record.qcStartAt) {
       if (record.qcReceipt?.qc_status === "queued") record.qcReceipt.qc_status = "processing";
       delete record.qcStartAt;
@@ -1600,6 +1614,7 @@ function tick() {
 // contains the selectors, and only the temporary sample is held at a given step.
 const disconnectedExample = { key: "disconnected", label: "未连接设备", network: "disconnected" };
 const noTaskExample = { key: "no_task", label: "无采集任务", noTask: true };
+const uploadOverview = { key: "upload_overview", label: "全部上传状态" };
 const connectionExamples = [
   disconnectedExample,
   noTaskExample,
@@ -1630,15 +1645,17 @@ const exampleGroups = {
       { key: "appealing", label: "申诉中", qc: "rejected", appealed: true }
     ],
     "上传状态": [
-      { key: "waiting_offline", label: "待上传 · 离线", upload: "waiting", network: "offline" },
-      { key: "waiting_online", label: "待上传 · 在线", upload: "waiting" },
+      uploadOverview,
+      { key: "waiting_offline", label: "等待上传 · 离线", upload: "waiting", network: "offline" },
+      { key: "waiting_online", label: "等待上传 · 在线", upload: "waiting" },
       { key: "retry_offline", label: "自动重试 · 离线", upload: "waiting", retry: true, network: "offline" },
       { key: "retry_online", label: "自动重试 · 在线", upload: "waiting", retry: true },
       { key: "uploading", label: "设备上传中", upload: "uploading" },
       { key: "phone_upload", label: "手机上传中", upload: "uploading", phone: true },
-      { key: "interrupted", label: "上传中断", upload: "interrupted", network: "offline" },
-      { key: "upload_failed", label: "上传异常", upload: "failed" },
-      { key: "invalid_video", label: "手动上传 · 无效文件", upload: "failed", open: showInvalidFileExample },
+      { key: "upload_complete", label: "上传完成", upload: "complete" },
+      { key: "upload_failed", label: "上传失败 · 网络环境异常", upload: "failed", failure: uploadFailures.network, network: "offline" },
+      { key: "video_damaged", label: "上传失败 · 视频文件损坏", upload: "failed", failure: uploadFailures.damaged },
+      { key: "invalid_video", label: "手动上传 · 无效文件", upload: "failed", failure: uploadFailures.network, open: showInvalidFileExample },
       { key: "unsynced", label: "状态待同步 · 无历史", upload: "waiting", sync: "none" },
       { key: "stale", label: "状态待同步 · 有历史", upload: "waiting", sync: "cached" }
     ],
@@ -1696,7 +1713,8 @@ function examplesForPage() {
 }
 function examplePicker() {
   const records = page === "data";
-  const showRecord = records && canViewTaskRecords();
+  const overview = records && canViewTaskRecords() && example?.preset === uploadOverview;
+  const showRecord = records && canViewTaskRecords() && !overview;
   const id = records ? "record-demo-stage" : "device-demo-stage";
   const current = hasNoTask() ? (example?.preset.noTask ? noTaskExample : null)
     : example?.page === page && !example.preset.noTask ? example.preset : null;
@@ -1709,7 +1727,7 @@ function examplePicker() {
     <select id="${id}" data-example-picker>
       <option value="" disabled ${current ? "" : "selected"}>选择演示场景</option>${options}
     </select>
-    <p>${current && showRecord ? `示例录像 ${unreviewedSample.id}。退出后恢复原记录。` : current?.camera ? "使用教程示例图，不调用摄像头。" : example ? "临时示例，退出后恢复原进度。" : "选择场景即可预览，不改动已存记录。"}</p>
+    <p>${overview ? "点开上传失败的录像，查看原因和处理方式。" : current && showRecord ? `示例录像 ${unreviewedSample.id}。退出后恢复原记录。` : current?.camera ? "使用教程示例图，不调用摄像头。" : example ? "临时示例，退出后恢复原进度。" : "选择场景即可预览，不改动已存记录。"}</p>
     <div class="example-actions">
       ${showRecord ? `<button type="button" class="link-btn" data-action="record-details" data-id="${unreviewedSample.id}">查看示例详情 ›</button>` : ""}
       ${current ? '<button type="button" class="link-btn" data-action="repeat-example">重新演示</button>' : ""}
@@ -1734,13 +1752,30 @@ function showInvalidFileExample() {
   showInvalidVideo();
   sheet.querySelector(".dialog-body").scrollTop = sheet.querySelector(".dialog-body").scrollHeight;
 }
+function uploadExampleRecords(now) {
+  const examples = [
+    { upload: "failed", failure: uploadFailures.network, duration: 52 },
+    { upload: "failed", failure: uploadFailures.damaged, duration: 38 },
+    { upload: "waiting", duration: 61 },
+    { upload: "uploading", duration: 45 },
+    { upload: "complete", duration: 50 }
+  ];
+  return examples.map((preset, index) => {
+    const sample = { ...unreviewedSample, id: `R-${1043 - index}`, date: unreviewedSample.date - index * 180000,
+      duration: preset.duration, size: Math.round(preset.duration * 1.3) };
+    setupRecordExample(sample, preset, now);
+    return sample;
+  });
+}
 function setupRecordExample(sample, preset, now) {
   const { qc, upload, restart } = preset;
   if (upload) {
     delete sample.qcReceipt;
     sample.status = upload;
     sample.uploadSource = preset.phone ? "phone" : "device";
-    sample.progress = upload === "waiting" ? 0 : 45;
+    sample.progress = upload === "complete" ? 100 : upload === "waiting" ? 0 : 45;
+    sample.ended = sample.date + sample.duration * 1000;
+    if (preset.failure) sample.uploadFailure = preset.failure;
     sample.holdExample = true;
     if (preset.retry) sample.retryAt = now;
     if (preset.sync) {
@@ -1793,8 +1828,9 @@ function startExample(preset) {
     state.recording = { started: now - 28000, task: activeTask.id, restarts };
   }
   const sample = state.records[0];
-  // A single sample also makes the task's "待确认" total and the empty filter reproducible.
-  if (page === "data" && canViewTaskRecords()) {
+  if (preset === uploadOverview) {
+    state.records = uploadExampleRecords(now);
+  } else if (page === "data" && canViewTaskRecords()) {
     state.records = [sample];
     setupRecordExample(sample, preset, now);
   } else if (preset.saved) {
@@ -1849,9 +1885,25 @@ if (legacyTaskSample) {
 const syncedAt = Date.now();
 let cachedUploadStatus = false;
 for (const record of state.records) {
+  // Earlier demos only supported retryable upload failures.
+  for (const snapshot of [record, record.lastUploadStatus]) {
+    if (snapshot?.status === "interrupted" || (snapshot?.status === "failed" && !snapshot.uploadFailure)) {
+      snapshot.status = "failed";
+      snapshot.uploadFailure = uploadFailures.network;
+      cachedUploadStatus = true;
+    } else if (snapshot?.status === "verifying") {
+      snapshot.status = "uploading";
+      cachedUploadStatus = true;
+    }
+  }
   if (rememberUploadStatus(record, syncedAt)) cachedUploadStatus = true;
 }
 if (cachedUploadStatus) save();
 
-render();
+if (document.body.dataset.preview === uploadOverview.key) {
+  page = "data";
+  startExample(uploadOverview);
+} else {
+  render();
+}
 setInterval(tick, 850);

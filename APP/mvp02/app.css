@@ -455,7 +455,7 @@ h1,h2,h3,p{margin:0}
 .record-title{min-width:0;flex:1}
 .record-title small{display:block;color:var(--muted);font-size:11px;line-height:1.5}
 #screen .record-title h3{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;font-size:16px;font-weight:630;margin-bottom:2px}
-.record-current-status{flex:none;max-inline-size:45%;text-align:end}
+.record-current-status{display:grid;justify-items:end;gap:5px;flex:none;max-inline-size:45%;text-align:end}
 .record-current-status .badge{max-inline-size:100%;background:transparent;padding:0 1px;font-size:12px;line-height:1.4;white-space:normal}
 .upload-last-sync{display:block;margin-top:3px;font-size:11px;color:var(--muted);line-height:1.35}
 .upload-last-sync strong{display:block;color:var(--sync-ink);font-weight:750}
